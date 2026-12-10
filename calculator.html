@@ -1,0 +1,1829 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор агента Атлас</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap">
+<style>
+/* Макет: слева — карточка квартиры (липкая на десктопе), справа — стопка программ, раскрываются по чекбоксу */
+:root{
+  --bg:#eef1f0;          /* фон страницы, холодный серо-зелёный */
+  --surface:#ffffff;
+  --ink:#16252b;         /* основной текст */
+  --muted:#5d6d72;
+  --line:#d7dedd;
+  --accent:#0d5c55;      /* фирменный тёмно-бирюзовый */
+  --accent-soft:#e2efec;
+  --agent:#c0362c;       /* всё, что видит только агент */
+  --agent-soft:#fcefed;
+  --warn:#9a6a00;
+  --f-display:"Unbounded","Golos Text",system-ui,sans-serif;
+  --f-body:"Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:10px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-body);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* шапка */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand b{font:600 18px/1.2 var(--f-display);letter-spacing:.01em;color:var(--accent)}
+.brand span{color:var(--muted);font-size:13px}
+.top-right{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--agent)}
+.legend i{width:10px;height:10px;border-radius:50%;background:var(--agent);display:inline-block}
+.btn{appearance:none;border:0;border-radius:8px;background:var(--accent);color:#fff;font:600 14px var(--f-body);padding:10px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{filter:brightness(1.1)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+
+/* панель квартиры */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+@media (min-width:861px){.panel{position:sticky;top:12px}}
+.panel h2,.prog-title{font:600 13px/1.2 var(--f-display);letter-spacing:.04em;text-transform:uppercase;margin:0}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.lbl{font-size:12px;color:var(--muted)}
+input[type=text],input[type=number],input[type=date],select{width:100%;font:500 15px var(--f-body);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-variant-numeric:tabular-nums}
+input.sm{font-size:14px;padding:6px 8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.combo{display:flex;gap:6px}
+.combo input{flex:1;min-width:0}
+.combo select{width:auto;flex:none;padding-inline:8px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;user-select:none}
+.switch input{width:18px;height:18px;accent-color:var(--accent)}
+.switch b{font-weight:600}
+
+.summary{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.kv{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600;white-space:nowrap}
+.kv.big b{font:600 20px var(--f-display);color:var(--accent)}
+.strike{text-decoration:line-through;color:var(--muted)}
+
+/* пометки агента */
+.agent{color:var(--agent)}
+.agent-box{background:var(--agent-soft);border:1px dashed var(--agent);border-radius:8px;padding:8px 10px;color:var(--agent);font-size:13px}
+.agent-faint{color:var(--agent);opacity:.6;font-size:12px}
+.note{font-size:12px;color:var(--muted)}
+.err{color:var(--agent);font-size:13px;font-weight:500}
+
+/* программы */
+.programs{display:flex;flex-direction:column;gap:10px;min-width:0}
+.prog{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.prog.on{border-color:var(--accent)}
+.prog-head{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;user-select:none}
+.prog-head input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.prog-head .t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.prog-head .sub{font-size:12px;color:var(--muted)}
+.prog-head .headline{font:600 16px var(--f-display);color:var(--accent);white-space:nowrap}
+.prog.disabled .prog-head{cursor:not-allowed;opacity:.7}
+.prog-body{padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line)}
+.prog-body .row-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding-top:12px}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding-top:12px}
+.tile{background:var(--accent-soft);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.tile span{font-size:12px;color:var(--muted)}
+.tile b{font:600 18px var(--f-display)}
+.tile.plain{background:transparent;border:1px solid var(--line)}
+
+.tablebox{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:480px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--muted);font-weight:400;white-space:normal}
+thead th{font:600 12px var(--f-body);color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
+tr.pay td{font-weight:700;font-size:16px;color:var(--accent)}
+tr.pay td:first-child{color:var(--ink)}
+td input.sm{width:80px;text-align:right}
+
+details.drop{border:1px solid var(--line);border-radius:8px}
+details.drop>summary{cursor:pointer;padding:10px 12px;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px}
+details.drop>summary::-webkit-details-marker{display:none}
+details.drop>summary::after{content:"▾";color:var(--muted)}
+details.drop[open]>summary::after{content:"▴"}
+.plist{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.plist label{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.plist label:last-child{border-bottom:0}
+.plist label.off{opacity:.45;cursor:not-allowed}
+.plist input{accent-color:var(--accent)}
+.plist small{display:block;color:var(--muted)}
+
+.print-only{display:none}
+
+/* водяной знак: еле заметный, по всей странице и на печати */
+.watermark{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.045;background-repeat:repeat;background-size:420px 260px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* подвал: оговорка, звонок, подпись */
+.legal{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--muted)}
+.call{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.call .phone{font:600 16px var(--f-display);color:var(--ink);user-select:all;text-decoration:none}
+.call .phone:hover{text-decoration:underline}
+
+/* окно обращения */
+
+@media (prefers-reduced-motion:no-preference){.prog-body{animation:open .18s ease-out}@keyframes open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}}
+
+/* печать: только то, что видит клиент */
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body{background:#fff;font-size:12px}
+  .wrap{padding:0;max-width:none}
+  .agent,.agent-box,.agent-faint,.no-print,.prog:not(.on),.prog.disabled{display:none!important}
+  .print-only{display:block}
+  .grid{display:block}
+  .panel,.prog{border:1px solid #bbb;break-inside:avoid;position:static;margin-bottom:8px}
+  .prog-head input,details.drop>summary::after{display:none}
+  details.drop{border:0}
+  details.drop:not([open]) .plist{display:none}
+  .plist label:not(.picked){display:none}
+  input,select{border:0!important;padding:0!important;background:transparent!important;-webkit-appearance:none;appearance:none}
+  .combo select{display:none}
+  .tile{background:#f1f1f1}
+}
+.apartment-fields{display:flex;flex-direction:column;gap:12px}
+.tablebox table.program-table{min-width:calc(var(--install-columns,2) * 92px);table-layout:fixed}
+.loyalty-choice{border:0;padding:0;margin:8px 0 0;display:flex;gap:6px 16px;flex-wrap:wrap}
+.loyalty-choice legend{margin-bottom:4px}
+.subsidy-group{margin-block:10px}
+.subsidy-group>summary{align-items:center;justify-content:flex-start!important}
+.subsidy-group>summary input{width:18px;height:18px;accent-color:var(--accent)}
+.preset-reward{text-align:left!important;padding:10px 0!important;border:0}
+.subsidy-group .tablebox table.program-table{min-width:540px}
+.preset-advance{display:block;font-variant-numeric:tabular-nums}
+.preset-pv-hint{display:block;margin-top:7px;color:var(--agent);font-size:11px;line-height:1.4}
+.preset-pv-hint:empty{display:none}
+.preset-pv-auto{display:block;border:0;background:none;color:var(--accent);font:inherit;font-size:11px;text-decoration:underline;padding:6px 0;cursor:pointer}
+.preset-pv-auto:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(pointer:coarse){.preset-pv-auto{min-height:44px}}
+#tr-note:empty{display:none!important}
+@media print{.subsidy-group:not(.subsidy-selected){display:none!important}}
+body.pdf-export .subsidy-group:not(.subsidy-selected){display:none!important}
+.loyalty-choice input{accent-color:var(--accent)}
+.program-status{margin:8px 0 0}
+#s-manual .manual-body{padding:0 12px 12px}
+#s-manual .row-inputs{padding-top:6px}
+.tablebox .program-table th,.tablebox .program-table td{padding:7px 6px;font-size:12px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.resource-links{display:flex;gap:6px 14px;flex-wrap:wrap}
+.resource-links a,.loyalty-handoff a{color:var(--accent);font-weight:600;text-underline-offset:2px}
+.resource-links a[aria-disabled=true]{color:var(--muted);font-weight:400;text-decoration:none}
+.loyalty-handoff{padding:9px 11px;border:1px solid var(--line);border-radius:8px;margin:10px 0 0}
+.bundle-body{padding:0 12px 12px;display:grid;gap:10px}
+.bundle-body .note{margin:0}
+.mobile-jump,.table-scroll-note{display:none}
+@media screen and (max-width:640px){
+  .wrap{padding-block:14px 24px;padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px))}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .top,.top-right{gap:8px 12px}
+  .brand b{font-size:16px;overflow-wrap:anywhere}
+  .top-right{width:100%;justify-content:space-between}
+  .legend{min-width:0}
+  .btn,.switch,details.drop>summary{min-height:44px;align-items:center}
+  .panel,.prog-body{min-width:0;padding-inline:12px}
+  .panel{padding-block:12px}
+  .field{min-width:0}
+  .field label{font-size:13px}
+  input[type=text],input[type=number],input[type=date],select,td input.sm{
+    min-width:0;min-height:44px;font-size:16px
+  }
+  .row2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kv{flex-wrap:wrap;gap:2px 8px}
+  .kv b{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .kv.big b{font-size:17px}
+  .prog-head{
+    display:grid;grid-template-columns:22px minmax(0,1fr);
+    gap:4px 10px;min-height:48px;padding:10px 12px
+  }
+  .prog-head .headline{grid-column:2;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+  .prog-head .headline:empty{display:none}
+  .prog-head .t{overflow-wrap:anywhere}
+  .prog-body .row-inputs{grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr))}
+  .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:8px}
+  .tile{min-width:0;padding:9px 10px}
+  .tile b{font-size:15px;overflow-wrap:anywhere}
+  .loyalty-choice label{display:flex;align-items:center;gap:6px;min-height:44px}
+  .mobile-jump{
+    display:flex;align-items:center;justify-content:center;min-height:44px;
+    color:var(--accent);font-weight:700;text-decoration:none;
+    border:1px solid var(--line);border-radius:8px;background:var(--accent-soft)
+  }
+  .mobile-jump:focus-visible,.tablebox:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .table-scroll-note{display:block;margin:0}
+  .tablebox{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .tablebox th,.tablebox td{padding:6px}
+  .tablebox tr>:first-child{
+    position:sticky;left:0;z-index:1;background:var(--surface);
+    border-right:1px solid var(--line)
+  }
+  .tablebox table:not(.program-table) tr>:first-child{width:110px}
+  .resource-links{overflow-wrap:anywhere}
+}
+@media screen and (max-width:360px){
+  .row2,.tiles,.prog-body .row-inputs{grid-template-columns:minmax(0,1fr)}
+}
+@media print{
+  .tablebox{width:100%;overflow:visible}
+  .tablebox table{width:100%;min-width:0;table-layout:fixed}
+  .tablebox th,.tablebox td,.tablebox .program-table th,.tablebox .program-table td{
+    min-width:0!important;padding:4px 5px;font-size:9pt;white-space:normal;overflow-wrap:anywhere
+  }
+  .tablebox tr th:first-child,.tablebox tr td:first-child{width:26%}
+  .tablebox table.program-table{min-width:0}
+  .tablebox .program-table tr th:first-child{width:auto}
+  .tablebox td input.sm{width:100%;max-width:100%;font-size:9pt}
+  #body-installments{padding-inline:8px}
+}
+body.pdf-export{background:#fff;font-size:12px}
+body.pdf-export .wrap{padding:0;max-width:none;width:186mm}
+body.pdf-export .agent,
+body.pdf-export .agent-box,
+body.pdf-export .agent-faint,
+body.pdf-export .no-print,
+body.pdf-export .prog:not(.on),
+body.pdf-export .prog.disabled{display:none!important}
+body.pdf-export .print-only{display:block}
+body.pdf-export .grid{display:block}
+body.pdf-export .prog-head{display:flex;min-height:0}
+body.pdf-export .prog-head .t{flex:1;overflow-wrap:normal}
+body.pdf-export .prog-head .headline{white-space:nowrap;overflow-wrap:normal}
+body.pdf-export .panel,
+body.pdf-export .prog{border:1px solid #bbb;break-inside:avoid;position:static;margin-bottom:8px}
+body.pdf-export .prog-head input,
+body.pdf-export details.drop>summary::after{display:none}
+body.pdf-export details.drop{border:0}
+body.pdf-export details.drop:not([open]) .plist{display:none}
+body.pdf-export .plist label:not(.picked){display:none}
+body.pdf-export input,
+body.pdf-export select{border:0!important;padding:0!important;background:transparent!important;-webkit-appearance:none;appearance:none}
+body.pdf-export .combo select{display:none}
+body.pdf-export .tile{background:#f1f1f1}
+body.pdf-export .tablebox{width:100%;overflow:visible}
+body.pdf-export .tablebox table{width:100%;min-width:0;table-layout:fixed}
+body.pdf-export .tablebox th,
+body.pdf-export .tablebox td,
+body.pdf-export .tablebox .program-table th,
+body.pdf-export .tablebox .program-table td{
+  min-width:0!important;padding:4px 5px;font-size:9pt;white-space:normal;overflow-wrap:anywhere
+}
+body.pdf-export .tablebox tr th:first-child,
+body.pdf-export .tablebox tr td:first-child{width:26%}
+body.pdf-export .tablebox table.program-table{min-width:0}
+body.pdf-export .tablebox .program-table tr th:first-child{width:auto}
+body.pdf-export .tablebox td input.sm{width:100%;max-width:100%;font-size:9pt}
+body.pdf-export #body-installments{padding-inline:8px}
+</style>
+<meta name="bank-pricing" content="/api/client-pricing">
+<script src="html2pdf.bundle.min.js"></script>
+</head>
+<body>
+<dialog id="price-warning" aria-labelledby="price-warning-title"><p id="price-warning-title">Проверьте указанные цены</p><form method="dialog"><button class="btn" type="submit">ОК</button></form></dialog>
+<div class="watermark" id="watermark" aria-hidden="true"></div>
+<div class="wrap">
+
+  <div class="print-only" style="margin-bottom:10px">
+    <div style="font:600 16px var(--f-display)">Атлас Девелопмент · расчёт условий покупки</div>
+    <div class="note" id="printDate"></div>
+  </div>
+
+  <header class="top no-print">
+    <div class="brand"><b>Атлас · Калькулятор агента</b><span>Условия для клиента по программам покупки</span></div>
+    <div class="top-right">
+      <span class="legend"><i></i>Красным — только для вас, не печатается</span>
+      <button class="btn" id="printBtn" type="button">PDF для клиента</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- КВАРТИРА -->
+    <section class="panel" id="quote-panel" aria-labelledby="h-flat" tabindex="-1">
+      <h2 id="h-flat">Квартира</h2>
+      <div class="field">
+        <label for="project">Проект</label>
+        <select id="project"></select>
+      </div>
+      <div class="field">
+        <label for="premiseType">Тип помещения</label>
+        <select id="premiseType">
+          <option value="flat">Квартира</option>
+          <option value="parking">Паркинг</option>
+          <option value="storage">Кладовая</option>
+          <option value="commercial">Коммерция</option>
+        </select>
+      </div>
+      <div class="field" id="otherPriceField" hidden>
+        <label for="otherBase">Цена без скидки, ₽</label><input id="otherBase" class="money" type="text" inputmode="numeric"><span class="note">Укажите как на сайте.</span>
+      </div>
+      <div class="field" id="commercial-price-field" hidden>
+        <label for="commercial-price">Цена продажи по акции или согласованная цена, ₽</label>
+        <input id="commercial-price" class="money" type="text" inputmode="numeric" placeholder="Если отличается от базовой">
+      </div>
+      <div id="apartmentFields" class="apartment-fields">
+      <div class="field">
+        <label for="rooms">Комнатность</label>
+        <select id="rooms">
+          <option>Студия</option><option>1-комнатная</option><option selected>2-комнатная</option><option>3-комнатная</option><option>3+ (4 и более комнат)</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="base">Цена без скидки, ₽</label><input id="base" class="money" type="text" inputmode="numeric" value="9 800 000"><span class="note">Укажите как на сайте.</span></div>
+        <div class="field"><label for="site">Цена со скидкой, ₽</label><input id="site" class="money" type="text" inputmode="numeric" value="9 310 000"><span class="note">Укажите как на сайте.</span></div>
+      </div>
+      <label class="switch" for="month"><span><b>Квартира месяца</b><br><span class="note">отметка в карточке на сайте</span></span><input id="month" type="checkbox"></label>
+      <div class="agent-faint no-print" id="sampleNote">Цены заполнены для примера — введите данные из карточки квартиры.</div>
+      <div id="flatErr" class="err" hidden></div>
+
+      <div class="summary">
+        <div class="kv"><span>Цена без скидки</span><b id="sBase"></b></div>
+        <div class="kv agent"><span class="agent">Максимальная скидка</span><b id="sMax"></b></div>
+        <div class="kv big"><span>Цена для клиента</span><b id="sClient"></b></div>
+        <div class="agent-box" id="sNote"></div>
+      </div>
+      </div>
+
+      <a class="mobile-jump no-print" href="#purchasePrograms">К программам покупки ↓</a>
+    </section>
+
+    <!-- ПРОГРАММЫ -->
+    <section class="programs" id="purchasePrograms" aria-label="Программы покупки" tabindex="-1">
+      <a class="mobile-jump no-print" href="#quote-panel">↑ К параметрам объекта</a>
+
+      <!-- 100% -->
+      <article class="prog" data-prog="full">
+        <label class="prog-head"><input type="checkbox" id="on-full">
+          <span class="t"><span class="prog-title">100% оплата</span><span class="sub">Вся сумма сразу</span></span>
+          <span class="headline" id="hl-full"></span>
+        </label>
+        <div class="prog-body" id="body-full">
+          <div class="tiles">
+            <div class="tile"><span>Цена для клиента</span><b id="full-price"></b></div>
+            <div class="tile plain"><span>Скидка</span><b id="full-disc"></b></div>
+            <div class="tile plain"><span>Скидка от базовой цены</span><b id="full-pct"></b></div>
+          </div>
+          <div class="agent-box" id="full-note"></div>
+        </div>
+      </article>
+
+      <!-- ИПОТЕКА БЕЗ СУБСИДИРОВАНИЯ -->
+      <article class="prog" data-prog="mort">
+        <label class="prog-head"><input type="checkbox" id="on-mort">
+          <span class="t"><span class="prog-title">Ипотека</span><span class="sub">Семейная · IT · Стандартная</span></span>
+          <span class="headline" id="hl-mort"></span>
+        </label>
+        <div class="prog-body" id="body-mort">
+          <div class="row-inputs">
+            <div class="field"><label for="m-pv">Первоначальный взнос</label>
+              <div class="combo"><input id="m-pv" type="text" inputmode="decimal" value="20,1"><select id="m-pvu" aria-label="Единица взноса"><option value="pct">%</option><option value="rub">₽</option></select></div>
+              <span class="note" id="m-pvhint"></span>
+            </div>
+            <div class="field"><label for="m-term">Срок, лет</label><input id="m-term" type="number" min="1" max="30" value="30">
+              <span class="note">До 30 лет по каждой программе</span></div>
+            <div class="field"><label for="m-kids">Детей в семье (для семейной)</label>
+              <select id="m-kids"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5 и более</option></select>
+              <span class="note" id="m-kids-note">Хотя бы один ребёнок младше 7 лет</span></div>
+          </div>
+          <label class="switch no-print" for="m-child-disability">
+            <span>Ребёнок с инвалидностью до 18 лет, детей младше 7 лет нет</span>
+            <input id="m-child-disability" type="checkbox">
+          </label>
+          <p class="note no-print" id="m-family-rate-note" hidden></p>
+          <div id="m-warn" class="agent-box" hidden></div>
+          <p class="table-scroll-note note no-print">Листайте таблицу влево, чтобы увидеть остальные программы.</p>
+          <div class="tablebox" id="m-result" tabindex="0" role="region" aria-label="Сравнение ипотечных программ">
+            <table>
+              <thead><tr><th scope="col">Параметр</th><th scope="col">Семейная</th><th scope="col">IT</th><th scope="col">Стандартная</th></tr></thead>
+              <tbody>
+                <tr><td>Ставка, % <span class="agent no-print">(можно поправить)</span></td>
+                  <td><input class="sm" id="r-fam" type="number" step="0.1" aria-label="Ставка семейной ипотеки, %"></td>
+                  <td><input class="sm" id="r-it" type="number" step="0.1" aria-label="Ставка ИТ-ипотеки, %"></td>
+                  <td><input class="sm" id="r-std" type="number" step="0.1" aria-label="Ставка стандартной ипотеки, %"></td></tr>
+                <tr><td>Сумма кредита</td><td id="m-loan1"></td><td id="m-loan2"></td><td id="m-loan3"></td></tr>
+                <tr><td>Лимит льготной суммы</td><td id="m-lim1"></td><td id="m-lim2"></td><td>—</td></tr>
+                <tr><td>Часть по рыночной ставке (комбо)</td><td id="m-mk1"></td><td id="m-mk2"></td><td>—</td></tr>
+                <tr class="pay"><td>Ежемесячный платёж</td><td id="m-pay1"></td><td id="m-pay2"></td><td id="m-pay3"></td></tr>
+                <tr id="m-dom-after-row" hidden><td>Ежемесячный платёж после 15 лет</td><td><strong id="m-dom-after-pay"></strong><div class="note">В Банке Дом.рф</div></td><td>—</td><td>—</td></tr>
+                <tr id="m-after-row" hidden><td id="m-after-label">Ежемесячный платёж после 15 лет</td><td><strong id="m-pay1b"></strong></td><td>—</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note">В первоначальном платеже сумма сверх льготного лимита считается по ставке стандартной ипотеки. <span id="m-family-term-note"></span></div>
+        </div>
+      </article>
+
+      <!-- СУБСИДИРОВАННАЯ -->
+      <article class="prog" data-prog="subs">
+        <label class="prog-head"><input type="checkbox" id="on-subs">
+          <span class="t"><span class="prog-title">Субсидированная ипотека</span></span>
+          <span class="headline" id="hl-subs"></span>
+        </label>
+        <div class="prog-body" id="body-subs" hidden>
+          <div class="agent-box">Для субсидированной ипотеки действует базовая цена. Скидка сайта, «Квартира месяца» и двойная скидка агента не применяются.</div>
+          <div id="s-presets"></div>
+          <details class="drop" id="s-manual">
+            <summary class="no-print">Ввести программу вручную</summary>
+            <div class="manual-body">
+              <div class="row-inputs no-print">
+                <div class="field"><label for="s-pv">Первоначальный взнос</label>
+                  <div class="combo"><input id="s-pv" type="text" inputmode="decimal" value="20,1"><select id="s-pvu" aria-label="Единица взноса"><option value="pct">%</option><option value="rub">₽</option></select></div>
+                  <span class="note" id="s-pvhint"></span>
+                </div>
+                <div class="field"><label for="s-term">Срок, лет</label><input id="s-term" type="number" min="1" max="30" value="30"></div>
+                <div class="field"><label for="s-mrate">Ставка программы, %</label><input id="s-mrate" type="number" min="0" max="100" step="0.01"></div>
+                <div class="field agent"><label for="s-mkv">КВ по условиям банка, % от кредита</label><input id="s-mkv" type="number" min="0" max="100" step="0.01"></div>
+              </div>
+              <p id="s-status" class="note program-status no-print" role="status"></p>
+              <div id="s-result" hidden>
+                <p class="print-only">Субсидированная ипотека — индивидуальная программа</p>
+                <p class="print-only" id="s-print-terms"></p>
+                <div class="tiles">
+                  <div class="tile"><span>Цена для клиента</span><b id="s-price"></b></div>
+                  <div class="tile plain"><span>Сумма ипотеки</span><b id="s-loan"></b></div>
+                  <div class="tile plain"><span>Ставка</span><b id="s-rrate"></b></div>
+                  <div class="tile"><span>Ежемесячный платёж</span><b id="s-rpay"></b></div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </article>
+
+      <!-- ТРАНШЕВАЯ -->
+      <article class="prog" data-prog="tr">
+        <label class="prog-head"><input type="checkbox" id="on-tr">
+          <span class="t"><span class="prog-title">Траншевая ипотека</span><span class="sub" id="tr-sub">Сбер · кредит выдаётся двумя частями</span></span>
+          <span class="headline" id="hl-tr"></span>
+        </label>
+        <div class="prog-body" id="body-tr" hidden>
+          <div class="row-inputs">
+            <div class="field"><label for="tr-rate">Ставка, % <span class="agent no-print">(можно поправить)</span></label><input id="tr-rate" type="number" step="0.1"></div>
+            <div class="field"><label for="tr-term">Срок, лет</label><input id="tr-term" type="number" min="1" max="30" value="30"><span class="note">до 30 лет</span></div>
+            <div class="field"><label for="tr-rnv">Дата ввода дома (РНВ)</label><input id="tr-rnv" type="date"><span class="agent-faint no-print" id="tr-rnvnote"></span></div>
+            <div class="field" id="tr-accessory-pv-field" hidden><label for="tr-accessory-pv">Первоначальный взнос, %</label><input id="tr-accessory-pv" type="number" min="20.1" max="94.9" step="0.1" value="20.1"></div>
+            <div class="field" id="tr-flat-pv-field"><label for="tr-flat-pv">Первоначальный взнос, %</label><input id="tr-flat-pv" type="number" min="20.1" max="99.9" step="0.1" value="20.1"><span class="note no-print">Скидки при сумме ПВ и первого транша от 35%.</span></div>
+            <div class="field"><label for="tr-first-pct">Первый транш, % от цены</label><input id="tr-first-pct" type="number" min="0.1" max="99.9" step="0.1"></div>
+          </div>
+          <div id="tr-err" class="err" hidden></div>
+          <div class="tiles" id="tr-tiles">
+            <div class="tile plain"><span id="tr-pv-title">Первоначальный взнос</span><b id="tr-pv"></b></div>
+            <div class="tile plain"><span>Цена договора</span><b id="tr-price"></b></div>
+            <div class="tile plain"><span>Сумма кредита</span><b id="tr-loan"></b></div>
+            <div class="tile plain"><span>1-й транш при сделке</span><b id="tr-t1"></b></div>
+            <div class="tile plain"><span>2-й транш <span id="tr-d2"></span></span><b id="tr-t2"></b></div>
+            <div class="tile"><span>Платёж до 2-го транша</span><b id="tr-p1"></b></div>
+            <div class="tile"><span>Платёж после 2-го транша</span><b id="tr-p2"></b></div>
+          </div>
+          <div class="agent-box" id="tr-note"></div>
+        </div>
+      </article>
+
+      <article class="prog" data-prog="other-full" hidden>
+        <label class="prog-head"><input type="checkbox" id="on-other-full">
+          <span class="t"><span class="prog-title">100% оплата</span><span class="sub">Вся сумма сразу</span></span>
+        </label>
+        <div class="prog-body" id="body-other-full">
+          <div class="tiles"><div class="tile"><span>Цена для клиента</span><b id="other-full-price">—</b></div></div>
+        </div>
+      </article>
+      <article class="prog" data-prog="commercial-mort" hidden>
+        <label class="prog-head"><input type="checkbox" id="on-commercial-mort"><span class="t"><span class="prog-title">Ипотека на коммерческое помещение</span></span></label>
+        <div class="prog-body" id="body-commercial-mort" hidden>
+          <p id="cm-status" class="note program-status"></p>
+          <div id="cm-result" hidden>
+            <div class="tiles"><div class="tile"><span>Цена для расчёта</span><b id="cm-price"></b></div></div>
+            <p class="note">Срок по всем программам — 30 лет. Платёж рассчитан по аннуитетной схеме.</p>
+            <p class="table-scroll-note note no-print">Листайте таблицу влево, чтобы сравнить остальные программы.</p>
+            <div class="tablebox" tabindex="0" role="region" aria-label="Сравнение программ ипотеки на коммерческое помещение"><table id="cm-table" class="program-table"></table></div>
+          </div>
+        </div>
+      </article>
+      <article class="prog" data-prog="rent" hidden>
+        <label class="prog-head"><input type="checkbox" id="on-rent"><span class="t"><span class="prog-title">Аренда коммерческого помещения</span></span></label>
+        <div class="prog-body" id="body-rent" hidden>
+          <div class="row-inputs no-print">
+            <div class="field"><label for="rent-area">Площадь, м²</label><input id="rent-area" type="number" min="0.01" step="0.01"></div>
+            <div class="field" id="rent-floor-field" hidden><label for="rent-floor">Этаж</label><select id="rent-floor"><option value="">Выберите этаж</option><option value="1">Первый</option><option value="2">Второй</option></select></div>
+            <div class="field"><label for="rent-agreed">Согласованная ставка за м², ₽ в месяц</label><input id="rent-agreed" class="money" type="text" inputmode="numeric" placeholder="Если известна"></div>
+          </div>
+          <p id="rent-status" class="note program-status"></p>
+          <div id="rent-result" hidden>
+            <div class="tiles">
+              <div class="tile plain"><span>Ставка за м² в месяц</span><b id="rent-rate"></b></div>
+              <div class="tile"><span>Месячная аренда</span><b id="rent-payment"></b></div>
+            </div>
+          </div>
+        </div>
+      </article>
+      <article class="prog" data-prog="installments">
+        <label class="prog-head"><input type="checkbox" id="on-installments">
+          <span class="t"><span class="prog-title">Рассрочка</span><span class="sub">Сравнение вариантов по первоначальному взносу</span></span>
+        </label>
+        <div class="prog-body" id="body-installments" hidden>
+          <p id="install-note" class="note program-status" role="status"></p>
+          <p id="install-scroll-note" class="table-scroll-note note no-print" hidden>Листайте таблицу влево, чтобы сравнить остальные варианты.</p>
+          <div id="install-scroll" class="tablebox" tabindex="0" role="region" aria-label="Сравнение вариантов рассрочки" hidden><table id="install-table" class="program-table" hidden></table></div>
+        </div>
+      </article>
+      <article class="prog" data-prog="loyalty">
+        <label class="prog-head"><input type="checkbox" id="on-loyalty">
+          <span class="t"><span class="prog-title">Программа лояльности (без ПВ)</span></span>
+        </label>
+        <div class="prog-body" id="body-loyalty" hidden>
+          <div id="loyalty-form">
+            <fieldset class="loyalty-choice no-print">
+              <legend>К программе лояльности применимы скидки или субсидирование ставки. Выберите вариант.</legend>
+              <label><input type="radio" name="loyalty-mode" id="loyalty-discount" checked> Скидка</label>
+              <label><input type="radio" name="loyalty-mode" id="loyalty-subsidy"> Субсидирование ставки</label>
+            </fieldset>
+            <div class="row-inputs no-print">
+              <div class="field"><label for="loyalty-own">Собственные средства клиента, ₽</label><input id="loyalty-own" class="money" type="text" inputmode="numeric" value="0"></div>
+            </div>
+          </div>
+          <p class="note program-status" id="loyalty-note" role="status"></p>
+          <div id="loyalty-result" hidden>
+            <div class="tiles">
+              <div class="tile"><span>Расчётная цена квартиры</span><b id="loyalty-client"></b><span>От этой цены считаются условия программы.</span></div>
+              <div class="tile plain"><span>Сумма ДДУ по программе</span><b id="loyalty-price"></b></div>
+              <div class="tile plain"><span>Полный первоначальный взнос</span><b id="loyalty-advance"></b></div>
+              <div class="tile plain"><span>Сумма добора</span><b id="loyalty-credit"></b></div>
+              <div class="tile plain"><span>Сумма ипотеки</span><b id="loyalty-mortgage"></b></div>
+              <div class="tile plain"><span>Баллы для погашения добора</span><b id="loyalty-points"></b></div>
+              <div class="tile plain"><span>Комиссия клиента · 4,5% от добора</span><b id="loyalty-fee"></b></div>
+              <div class="tile plain"><span>Страховка клиента</span><b>30 000 ₽</b></div>
+            </div>
+            <section id="loyalty-discount-panel" aria-labelledby="loyalty-discount-title" hidden>
+              <h3 id="loyalty-discount-title">Ежемесячный платёж со скидкой</h3>
+              <div class="row-inputs no-print">
+                <div class="field"><label for="loyalty-discount-term">Срок, лет</label><input id="loyalty-discount-term" type="number" min="1" max="30" step="1" value="30"></div>
+                <div class="field"><label for="loyalty-discount-kids">Детей в семье</label><select id="loyalty-discount-kids"><option value="0">Нет детей</option><option selected value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 и более</option></select></div>
+              </div>
+              <label class="switch no-print" id="loyalty-discount-disability-field" for="loyalty-discount-disability"><span>Ребёнок с инвалидностью до 18 лет, детей младше 7 лет нет</span><input id="loyalty-discount-disability" type="checkbox"></label>
+              <p class="note no-print" id="loyalty-discount-payment-status" role="status" hidden>Укажите срок от 1 до 30 лет целым числом.</p>
+              <div id="loyalty-discount-payment-result" aria-live="polite" hidden>
+                <div class="tiles">
+                  <div class="tile"><span id="loyalty-discount-standard-terms"></span><b id="loyalty-discount-standard-payment"></b></div>
+                  <div class="tile" id="loyalty-discount-family-card"><span id="loyalty-discount-family-terms"></span><b id="loyalty-discount-family-payment"></b><span id="loyalty-discount-family-split" hidden></span></div>
+                </div>
+                <p class="note">Комиссия клиента за добор и страховка показаны отдельно от ежемесячного платежа.</p>
+              </div>
+            </section>
+            <section id="loyalty-payment-panel" aria-labelledby="loyalty-payment-title" hidden>
+              <h3 id="loyalty-payment-title">Ежемесячный платёж с субсидированием</h3>
+              <div class="row-inputs no-print">
+                <div class="field"><label for="loyalty-rate-program">Программа ипотеки</label><select id="loyalty-rate-program"></select></div>
+                <div class="field" id="loyalty-kids-field" hidden><label for="loyalty-kids">Детей в семье</label><select id="loyalty-kids"><option value="1">1</option><option value="2">2</option><option value="3">3 и более</option></select></div>
+              </div>
+              <div id="loyalty-payment-result" aria-live="polite" hidden>
+                <div class="tiles"><div class="tile"><span id="loyalty-payment-terms"></span><b id="loyalty-monthly"></b><span id="loyalty-payment-split" hidden></span></div></div>
+                <p class="note">Комиссия клиента 4,5% от добора и страховка 30 000 ₽ показаны отдельно от ежемесячного платежа.</p>
+              </div>
+              <p class="note no-print" id="loyalty-payment-status" role="status" hidden></p>
+            </section>
+          </div>
+        </div>
+      </article>
+
+      <details class="drop agent no-print" id="bundle">
+        <summary>Паркинг и кладовая к квартире</summary>
+        <div class="bundle-body">
+          <p class="note">Укажите итоговые цены по договорам: если паркингов несколько — общую сумму всех паркингов, если кладовых несколько — общую сумму всех кладовых. Оставьте поле пустым, если клиент их не покупает. Программа квартиры и программы дополнительных помещений выбираются независимо.</p>
+          <div class="row2">
+            <div class="field"><label for="bundle-parking">Общая цена паркингов по договорам, ₽</label><input id="bundle-parking" class="money" type="text" inputmode="numeric"><label for="bundle-parking-program">Программа паркингов</label><select id="bundle-parking-program"></select><span class="note" id="bundle-parking-terms"></span></div>
+            <div class="field"><label for="bundle-storage">Общая цена кладовых по договорам, ₽</label><input id="bundle-storage" class="money" type="text" inputmode="numeric"><label for="bundle-storage-program">Программа кладовых</label><select id="bundle-storage-program"></select><span class="note" id="bundle-storage-terms"></span></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="legal">
+        <div>Расчёты калькулятора не являются публичной офертой и носят информационный характер. Это максимально приближенный расчёт. Подробный расчёт — в офисах продаж компании «Атлас Девелопмент».</div>
+        <div class="call no-print"><span>Отдел продаж:</span><a class="phone" id="salesPhone"></a></div>
+        <nav class="resource-links no-print" aria-label="Материалы для агентов">
+          <a id="resource-group" aria-disabled="true">Группа в Telegram</a>
+          <a id="resource-max" aria-disabled="true">Группа в MAX</a>
+          <a id="resource-creatives" aria-disabled="true">Банк креативов</a>
+          <a id="resource-projects" aria-disabled="true">Презентации проектов</a>
+        </nav>
+        <div id="resources-pending" class="note no-print">Ссылки появятся после добавления материалов.</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ===== НАСТРОЙКИ: правьте здесь ===== */
+const CONFIG = {
+  salesPhone: '+7 (343) 286-88-86',
+  resources: {
+    group:'https://t.me/+Cj-2O_GQ1p5iODcy',
+    max:'https://max.ru/join/n5TfqapIdzM1cf5B1vBT3MxgxDzKTjQ7rUTiC8fsrqQ',
+    creatives:'https://disk.yandex.ru/d/JQndsssWRiZakQ',
+    projects:'https://drive.google.com/drive/folders/1Trr-AdgHTiWcXTVYs_fBABPSETvGXeLp?usp=drive_link'
+  },
+  projects: [
+    // ready: true — проект сдан (РНВ получено), траншевая недоступна. rnv: 'ГГГГ-ММ-ДД' для строящихся
+    {name:'Визион 01.1', ready:false, rnv:null},
+    {name:'Визион 01.2', ready:false, rnv:null},
+    {name:'Лайн',         ready:false, rnv:null},
+    {name:'Люксо',        ready:false, rnv:null},
+    {name:'Парк столиц 5',ready:false, rnv:null},
+    {name:'Юник 01.1',    ready:false, rnv:null},
+    {name:'Юник 01.2',    ready:false, rnv:null},
+    {name:'Ауро 1',       ready:true},
+    {name:'4You',         ready:true},
+    {name:'Парк столиц 2',ready:true},
+    {name:'Парк столиц 3',ready:true},
+    {name:'Ривер',        ready:true, installments:false},
+    {name:'Ауро 2',       ready:false, rnv:null},
+    {name:'Бизнес клуб',  ready:true}
+  ],
+  family: { // детей: [ставка %, лимит ₽] — регионы кроме Москвы, СПб, МО, ЛО
+    1:[10,6e6], 2:[8,8e6], 3:[6,10e6], 4:[4,10e6], 5:[2,10e6],
+    comparisonYears:15, afterMarketRate:17.9, domProjects:['Ауро 2','Лайн','Парк столиц 5']
+  },
+  it: {rate:6, limit:9e6},
+  stdRate: 17.9,
+  minPvPct: 20.1,
+  tranche: {rate:20.1, t1Pct:5, monthsBeforeRnv:3}
+};
+
+/* ===== утилиты ===== */
+const $ = id => document.getElementById(id);
+const num = s => { const v = parseFloat(String(s).replace(/\s/g,'').replace(',','.')); return isFinite(v) ? v : 0; };
+const rub = v => isFinite(v) ? Math.round(v).toLocaleString('ru-RU') + ' ₽' : '—';
+const pct = v => isFinite(v) ? (Math.round(v*10)/10).toLocaleString('ru-RU') + '%' : '—';
+function ann(P, rate, n){ if(P<=0||n<=0) return 0; const i=rate/1200; return i===0 ? P/n : P*i/(1-Math.pow(1+i,-n)); }
+function subsidyFeeAllowed(fee,budget,contract,points,clean) {
+  return Number.isSafeInteger(fee) && fee>=0 && fee<=budget && contract-points-fee>=clean;
+}
+function balance(P, rate, n, k){ if(P<=0) return 0; const i=rate/1200, A=ann(P,rate,n); if(i===0) return P-A*k; const g=Math.pow(1+i,k); return P*g - A*(g-1)/i; }
+function shiftMonths(date, months){
+  const target = new Date(date.getFullYear(),date.getMonth()+months,1);
+  const lastDay = new Date(target.getFullYear(),target.getMonth()+1,0).getDate();
+  target.setDate(Math.min(date.getDate(),lastDay));
+  return target;
+}
+function monthsBetween(a,b){
+  const m = (b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth();
+  return b < shiftMonths(a,m) ? m-1 : m;
+}
+const minimumAdvanceNote = 'Первоначальный взнос должен быть не меньше 20,1% от цены.';
+function mortgageAdvance(prefix,price){
+  const text = $(prefix+'-pv').value.replace(/\s/g,'').replace(',','.');
+  const value = text ? Number(text) : NaN;
+  const isPercent = $(prefix+'-pvu').value==='pct';
+  const amount = isPercent ? Math.ceil(price*(value*10)/1000) : value;
+  const meetsMinimum = isPercent ? value>=CONFIG.minPvPct : value>=Math.ceil(price*(CONFIG.minPvPct*10)/1000);
+  return {amount,value,isPercent,meetsMinimum};
+}
+const loyaltyQuotes = new Map();
+let lockedAdvance = null;
+function transferredLoyalty(base, site, month){
+  return $('premiseType').value==='flat' && month && base===site ? loyaltyQuotes.get(base) : null;
+}
+function syncLoyaltyAdvance(handoff){
+  const prefix = handoff ? (handoff.subsidy ? 's' : 'm') : null;
+  if (lockedAdvance && lockedAdvance.prefix!==prefix) {
+    const {amount,unit,previousAmount,previousUnit} = lockedAdvance;
+    amount.value=previousAmount;
+    unit.value=previousUnit;
+    amount.disabled=unit.disabled=false;
+    lockedAdvance=null;
+  }
+  if (!prefix) return;
+  const amount=$(prefix+'-pv'), unit=$(prefix+'-pvu');
+  if (!lockedAdvance) lockedAdvance={prefix,amount,unit,previousAmount:amount.value,previousUnit:unit.value};
+  amount.value=String(handoff.advance);
+  unit.value='rub';
+  amount.disabled=unit.disabled=true;
+}
+
+/* ===== инициализация ===== */
+const sel = $('project');
+const og1 = document.createElement('optgroup'); og1.label='Строятся';
+const og2 = document.createElement('optgroup'); og2.label='Сданы';
+CONFIG.projects.forEach((p,i)=>{ const o=new Option(p.name,i); (p.ready?og2:og1).appendChild(o); });
+sel.append(og1, og2);
+$('salesPhone').textContent = CONFIG.salesPhone;
+$('salesPhone').href = 'tel:'+CONFIG.salesPhone.replace(/[^+\d]/g,'');
+
+/* водяной знак */
+(function(){
+  const t1 = 'АТЛАС ДЕВЕЛОПМЕНТ', t2 = 'расчёт только для проектов Атласа';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="260">'
+    + '<g transform="rotate(-24 210 130)" fill="#16252b" font-family="Golos Text, Arial, sans-serif" text-anchor="middle">'
+    + '<text x="210" y="125" font-size="22" font-weight="700" letter-spacing="3">' + t1 + '</text>'
+    + '<text x="210" y="150" font-size="13">' + t2 + '</text></g></svg>';
+  $('watermark').style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+})();
+$('r-it').value = CONFIG.it.rate;
+$('r-std').value = CONFIG.stdRate;
+$('tr-rate').value = CONFIG.tranche.rate;
+$('tr-first-pct').value = CONFIG.tranche.t1Pct;
+let famRateTouched = false;
+function familyMortgageTerms(project, children, advance, price, disability){
+  const [baseRate, limit] = CONFIG.family[children];
+  const validAdvance = price > 0 && advance.meetsMinimum && advance.amount < price;
+  const highAdvance = advance.isPercent ? advance.value >= 50.1 : advance.amount >= Math.ceil(price * 501 / 1000);
+  const reason = validAdvance && disability ? 'disability'
+    : validAdvance && children <= 2 && highAdvance ? 'advance' : '';
+  return {rate:reason ? 6 : baseRate, limit, reason, domProject:CONFIG.family.domProjects.includes(project)};
+}
+function renderFamilyAfter15(family,valid,subsidized,excess,rate,months,initialPayment) {
+  const show=valid && months>CONFIG.family.comparisonYears*12 && subsidized>0;
+  const showDom=show && family.domProject && excess===0;
+  $('m-dom-after-row').hidden=!showDom;
+  $('m-dom-after-pay').textContent=showDom?rub(initialPayment):'';
+  $('m-after-row').hidden=!show;
+  $('m-after-label').textContent='Ежемесячный платёж после 15 лет'+(family.domProject?' (другие банки)':'');
+  const marketRate=CONFIG.family.afterMarketRate;
+  $('m-pay1b').textContent=show?rub(ann(subsidized,rate,months)+ann(excess,marketRate,months)):'—';
+  const note=$('m-family-term-note');
+  note.hidden=!show;
+  note.textContent=(showDom?'В Банке Дом.рф при кредите в пределах лимита платёж сохраняется на весь срок. ':'')+
+    'Сравнительный платёж после 15 лет рассчитан на те же суммы и срок: в пределах лимита по семейной ставке, сверх лимита под '+marketRate.toLocaleString('ru-RU')+'%.';
+}
+$('r-fam').addEventListener('input', ()=>{ if (!$('r-fam').readOnly) famRateTouched=true; });
+for (const id of ['m-kids','m-child-disability']) {
+  $(id).addEventListener('change', ()=>{ famRateTouched=false; calc(); });
+}
+
+/* денежные поля с пробелами */
+document.querySelectorAll('.money').forEach(el=>{
+  el.addEventListener('input', ()=>{
+    const digits = el.value.replace(/\D/g,'');
+    el.value = digits ? Number(digits).toLocaleString('ru-RU') : '';
+    if (el.id === 'base' || el.id === 'site') $('sampleNote').hidden = true;
+    if (el.id === 'loyalty-own') loyaltyQuotes.clear();
+    calc();
+  });
+});
+
+/* раскрытие программ по чекбоксу */
+['full','mort','subs','tr','other-full','commercial-mort','rent','installments','loyalty'].forEach(k=>{
+  const cb=$('on-'+k);
+  const sync=()=>{ $('body-'+k).hidden=!cb.checked; cb.closest('.prog').classList.toggle('on', cb.checked); };
+  cb.addEventListener('change', ()=>{ sync(); calc(); });
+  sync();
+});
+
+/* ===== расчёт ===== */
+function trancheApartmentPrice(base,client,percent,firstPercent){
+  return percent+firstPercent>=35?client:base;
+}
+function renderTranche(project,{base,client,ok,handoff}){
+  const type = $('premiseType').value;
+  const accessory = type==='parking' || type==='storage';
+  const checkbox = $('on-tr');
+  const article = checkbox.closest('.prog');
+  const unavailable = project.ready!==false || (!accessory && type!=='flat');
+  checkbox.disabled = unavailable;
+  article.classList.toggle('disabled',unavailable);
+  $('tr-accessory-pv-field').hidden = !accessory;
+  $('tr-flat-pv-field').hidden = accessory || Boolean(handoff && !handoff.subsidy);
+  if (unavailable) {
+    checkbox.checked=false;
+    article.classList.remove('on');
+    $('body-tr').hidden=true;
+    $('tr-sub').textContent = project.ready ? 'Недоступна: проект сдан' : 'Для объекта нет условий траншевой ипотеки';
+    $('hl-tr').textContent='';
+    return NaN;
+  }
+  $('tr-sub').textContent='Сбер · кредит выдаётся двумя частями';
+  const rnv = $('tr-rnv');
+  if (!rnv.dataset.touched) rnv.value = project.rnv || '';
+  $('tr-rnvnote').textContent = rnv.dataset.touched ? 'Дата указана вручную.'
+    : project.rnv ? 'Дата из условий застройщика. Её можно изменить.' : 'Укажите дату РНВ вручную.';
+
+  const rules = CONFIG.tranche;
+  const percent = accessory ? $('tr-accessory-pv').valueAsNumber : handoff && !handoff.subsidy ? CONFIG.minPvPct : $('tr-flat-pv').valueAsNumber;
+  const sourcePrice = accessory ? num($('otherBase').value) : base;
+  const firstPct = $('tr-first-pct').valueAsNumber;
+  const upfrontPercent = percent+firstPct;
+  const price = accessory ? percent>=40 ? Math.round(sourcePrice*.95) : sourcePrice : trancheApartmentPrice(base,client,percent,firstPct);
+  const advance = handoff && !handoff.subsidy ? handoff.advance : Math.ceil(price*(percent*10)/1000);
+  const loan = price-advance;
+  const first = Math.round(price*firstPct/100);
+  const second = loan-first;
+  const valid = Number.isSafeInteger(price) && price>0 && (accessory || ok)
+    && percent>=CONFIG.minPvPct && percent<(accessory?95:100) && firstPct>0 && first>0 && second>0;
+  const error = $('tr-err');
+  const showError = message=>{ error.hidden=!message; error.textContent=message; };
+  $('tr-pv-title').textContent = handoff && !handoff.subsidy ? 'Полный взнос по программе лояльности'
+    : 'Первоначальный взнос '+pct(percent);
+  for (const [id,value] of [['price',price],['pv',advance],['loan',loan],['t1',first],['t2',second]]) {
+    $('tr-'+id).textContent = valid ? rub(value) : '—';
+  }
+  $('tr-p1').textContent=$('tr-p2').textContent='—';
+  $('hl-tr').textContent=$('tr-d2').textContent=$('tr-note').textContent='';
+  if (!accessory && valid && !handoff) {
+    const discountNote=upfrontPercent<35 ? 'Сумма меньше 35%: скидки не применяются, расчёт от цены без скидки.'
+      : $('month').checked ? 'Сумма от 35%: применяется цена со скидкой на сайте. Для «Квартиры месяца» скидка не удваивается.'
+      : 'Сумма от 35%: применяется удвоенная скидка агента, как при 100% оплате и ипотеке без субсидирования.';
+    $('tr-note').textContent='ПВ '+pct(percent)+' + первый транш '+pct(firstPct)+' = '+pct(upfrontPercent)+'. '+discountNote;
+  }
+  if (!valid) {
+    showError(percent<CONFIG.minPvPct ? minimumAdvanceNote
+      : 'Проверьте цену, взнос и первый транш. Первый транш должен быть больше нуля и меньше суммы кредита.');
+    return NaN;
+  }
+  const rate = $('tr-rate').valueAsNumber;
+  const years = $('tr-term').valueAsNumber;
+  if (!Number.isFinite(rate) || rate<0 || rate>100 || !Number.isInteger(years) || years<1 || years>30) {
+    showError('Укажите ставку банка и срок от 1 до 30 лет.');
+    return price;
+  }
+  const months = years*12;
+  const initial = ann(first,rate,months);
+  $('tr-p1').textContent=rub(initial);
+  if (checkbox.checked) $('hl-tr').textContent=rub(initial)+'/мес';
+  if (!rnv.value) {
+    showError('Укажите дату РНВ для расчёта второго платежа.');
+    return price;
+  }
+  const next = shiftMonths(new Date(rnv.value+'T00:00:00'),-rules.monthsBeforeRnv);
+  const today = new Date(); today.setHours(0,0,0,0);
+  const elapsed = monthsBetween(today,next);
+  $('tr-d2').textContent='· '+next.toLocaleDateString('ru-RU');
+  if (next<=today || elapsed>=months) {
+    showError('Дата второго транша должна быть после даты расчёта и до конца срока кредита.');
+    return price;
+  }
+  showError('');
+  if (elapsed===0) {
+    $('tr-p1').textContent='—';
+    $('hl-tr').textContent='';
+  }
+  const later = ann(balance(first,rate,months,elapsed)+second,rate,months-elapsed);
+  $('tr-p2').textContent=rub(later);
+  if (elapsed===0 && checkbox.checked) $('hl-tr').textContent=rub(later)+'/мес';
+  if (accessory && percent>=40) $('tr-note').textContent='Скидка 5% учтена в цене.';
+  return price;
+}
+
+function calc(){
+  const base=num($('base').value), site=num($('site').value), month=$('month').checked;
+  const proj=CONFIG.projects[sel.value];
+  const handoff=transferredLoyalty(base,site,month);
+  syncLoyaltyAdvance(handoff);
+  const siteDisc = base-site;
+  const maxDisc = month ? siteDisc : 2*siteDisc;
+  const client = base-maxDisc;
+  const ok = Number.isSafeInteger(base) && Number.isSafeInteger(site) && base>0 && site>0 && site<=base && client>0;
+  $('flatErr').hidden = ok;
+  $('printBtn').disabled=$('premiseType').value==='flat' && !ok;
+  if(!ok){ $('flatErr').textContent = site>base ? 'Цена со скидкой больше цены без скидки. Проверьте указанные цены.' : client<=0 && base>0 && site>0 ? 'Цена для клиента должна быть больше нуля. Проверьте указанные цены.' : 'Введите корректные цены без скидки и со скидкой.'; }
+
+  $('sBase').textContent = rub(base);
+  $('sMax').textContent = ok ? rub(maxDisc)+' · '+pct(maxDisc/base*100) : '—';
+  $('sClient').textContent = ok ? rub(client) : '—';
+  $('sNote').textContent = month
+    ? 'Квартира месяца: на сайте уже максимальная скидка, ваша скидка ×2 не действует. Цена для клиента = цене на сайте.'
+    : 'Применена ваша скидка ×2: '+rub(siteDisc)+' на сайте → '+rub(maxDisc)+' для клиента.';
+
+  /* 100% */
+  $('full-price').textContent = ok ? rub(client) : '—';
+  $('full-disc').textContent = ok ? rub(maxDisc) : '—';
+  $('full-pct').textContent = ok ? pct(maxDisc/base*100) : '—';
+  $('full-note').textContent = month ? 'Квартира месяца — скидку не удваиваете.' : 'Цена с учётом вашей скидки ×2.';
+  $('hl-full').textContent = $('on-full').checked && ok ? rub(client) : '';
+
+  /* ипотека */
+  const advance = mortgageAdvance('m',client);
+  const {amount:mPv,isPercent:mPercent,meetsMinimum:mMinimum} = advance;
+  const disability = $('m-child-disability').checked;
+  const family = familyMortgageTerms(proj.name,Number($('m-kids').value),advance,ok ? client : 0,disability);
+  const familyRate = $('r-fam');
+  familyRate.readOnly = Boolean(family.reason);
+  if (family.reason || !famRateTouched) familyRate.value = family.rate;
+  if (family.reason) famRateTouched = false;
+  $('m-kids-note').hidden = disability;
+  const familyRateNote = $('m-family-rate-note');
+  familyRateNote.hidden = !family.reason;
+  familyRateNote.textContent = family.reason==='disability' ? 'Ставка 6% применяется с начала кредита для семьи с ребёнком с инвалидностью.'
+    : family.reason==='advance' ? 'Ставка 6% применяется с начала кредита при взносе от 50,1% и одном или двух детях.' : '';
+  const ratesValid=['r-std','r-fam','r-it'].every(id=>Number.isFinite($(id).valueAsNumber) && $(id).valueAsNumber>=0 && $(id).valueAsNumber<=100);
+  const mPriceValid=ok && client>0 && mMinimum && mPv<client;
+  const mValid = mPriceValid && ratesValid;
+  $('m-result').dataset.valid=String(mValid);
+  $('m-pvhint').textContent = handoff && !handoff.subsidy ? 'Полный взнос по программе лояльности'
+    : !Number.isFinite(mPv) || client<=0 ? '' : mPercent ? rub(mPv) : pct(mPv/client*100)+' от цены';
+  const nY = Math.min(30, Math.max(1, num($('m-term').value)||30)), n=nY*12;
+  const loan = Math.max(0, client-mPv);
+  const warn = [];
+  if(ok && client>0 && !mPriceValid) warn.push(!mMinimum ? minimumAdvanceNote : 'Взнос должен быть меньше цены, чтобы рассчитать ипотеку.');
+  $('m-result').hidden = !mPriceValid;
+  if (!ratesValid) warn.push('Укажите ставки от 0 до 100%.');
+  if(num($('m-term').value)>30) warn.push('Срок больше 30 лет — посчитано на 30.');
+  $('m-warn').hidden=!warn.length; $('m-warn').textContent=warn.join(' ');
+  const rStd=num($('r-std').value), rFam=num($('r-fam').value), rIt=num($('r-it').value);
+  // семейная
+  const famLim=family.limit;
+  const f1=Math.min(loan,famLim), f2=loan-f1;
+  const famPay=ann(f1,rFam,n)+ann(f2,rStd,n);
+  renderFamilyAfter15(family,mValid,f1,f2,rFam,n,famPay);
+  // IT
+  const i1=Math.min(loan,CONFIG.it.limit), i2=loan-i1;
+  const itPay=ann(i1,rIt,n)+ann(i2,rStd,n);
+  const stdPay=ann(loan,rStd,n);
+  $('m-loan1').textContent=$('m-loan2').textContent=$('m-loan3').textContent=rub(loan);
+  $('m-lim1').textContent=rub(famLim); $('m-lim2').textContent=rub(CONFIG.it.limit);
+  $('m-mk1').textContent=f2>0?rub(f2):'нет'; $('m-mk2').textContent=i2>0?rub(i2):'нет';
+  $('m-pay1').textContent=rub(famPay); $('m-pay2').textContent=rub(itPay); $('m-pay3').textContent=rub(stdPay);
+  if (!mValid) for (const id of ['m-loan1','m-loan2','m-loan3','m-pay1','m-pay2','m-pay3','m-pay1b','m-mk1','m-mk2']) $(id).textContent='—';
+  $('hl-mort').textContent = $('on-mort').checked && mValid ? 'от '+rub(Math.min(famPay,itPay,stdPay))+'/мес' : '';
+
+  /* субсидированная */
+  const {amount:sPv,isPercent:percentAdvance,meetsMinimum:sMinimum} = mortgageAdvance('s',base);
+  $('s-pvhint').textContent = handoff?.subsidy ? 'Полный взнос по программе лояльности'
+    : !Number.isFinite(sPv) || !base ? '' : percentAdvance ? rub(sPv) : pct(sPv/base*100)+' от цены';
+  const sLoan=base-sPv;
+  const sTermY=$('s-term').valueAsNumber;
+  const rate=$('s-mrate').valueAsNumber;
+  const kv=$('s-mkv').valueAsNumber;
+  const validTerms = ok && client>0 && sMinimum && sLoan>0
+    && Number.isInteger(sTermY) && sTermY>=1 && sTermY<=30
+    && Number.isFinite(rate) && rate>=0 && rate<=100
+    && Number.isFinite(kv) && kv>=0 && kv<=100;
+  const feeBudget = handoff?.subsidy ? handoff.bankCap : maxDisc;
+  const subsidyFits = validTerms && subsidyFeeAllowed(Math.ceil(sLoan*kv/100),feeBudget,base,
+    handoff?.subsidy ? handoff.points : 0,handoff?.subsidy ? handoff.floor : client);
+  $('s-status').textContent = ok && !sMinimum ? minimumAdvanceNote
+    : !validTerms ? 'Укажите корректные взнос, срок, ставку и КВ по условиям банка.'
+    : subsidyFits ? '' : 'Введённые условия банка не подходят для этого расчёта.';
+  $('s-result').hidden = !subsidyFits;
+  if(subsidyFits){
+    const pay=ann(sLoan,rate,sTermY*12);
+    $('s-price').textContent=rub(base);
+    $('s-loan').textContent=rub(sLoan);
+    $('s-rrate').textContent = rate.toLocaleString('ru-RU',{maximumFractionDigits:2})+'%';
+    $('s-rpay').textContent = rub(pay);
+    $('s-print-terms').textContent='Первоначальный взнос: '+rub(sPv)+' ('+pct(sPv/base*100)+'). Срок: '+sTermY+' лет ('+(sTermY*12)+' мес.). Ставка: '+rate.toLocaleString('ru-RU')+'% годовых. Аннуитетный платёж.';
+    $('hl-subs').textContent = '';
+  } else {
+    $('hl-subs').textContent = '';
+  }
+
+  renderTranche(proj,{base,client,ok,handoff});
+  if (typeof renderPurchasePrograms === 'function') renderPurchasePrograms({base,client,ok,site,handoff});
+}
+
+['month','m-pv','m-pvu','m-term','r-std','r-fam','r-it','s-pv','s-pvu','s-term','s-mrate','s-mkv','tr-rate','tr-term','tr-accessory-pv','tr-flat-pv','tr-first-pct'].forEach(id=>{
+  $(id).addEventListener('input',calc); $(id).addEventListener('change',calc);
+});
+$('tr-rnv').addEventListener('input',()=>{ $('tr-rnv').dataset.touched='1'; calc(); });
+let lastDiscountWarning='';
+function warnLargeDiscount(){
+  if ($('premiseType').value!=='flat') return;
+  const base=num($('base').value),site=num($('site').value);
+  const discount=($('month').checked?1:2)*(base-site);
+  if (!(base>0 && site>0 && site<=base && discount*100>=base*20)) {lastDiscountWarning='';return;}
+  const signature=[$('project').value,base,site,$('month').checked].join('|');
+  if (signature!==lastDiscountWarning){lastDiscountWarning=signature;$('price-warning').showModal();}
+}
+for (const id of ['base','site','month']) $(id).addEventListener('change',warnLargeDiscount);
+function guardRate(input){
+  input.addEventListener('keydown',event=>{if(event.key==='-')event.preventDefault();});
+  input.addEventListener('input',()=>{if(input.valueAsNumber<0){input.value='';calc();}});
+}
+for (const id of ['r-std','r-fam','r-it','s-mrate','tr-rate']) guardRate($(id));
+
+function prepareClientDocument(){
+  const p=CONFIG.projects[sel.value];
+  const type = $('premiseType');
+  const apartment = type.value==='flat';
+  const handoff = transferredLoyalty(num($('base').value),num($('site').value),$('month').checked);
+  const room = apartment ? $('rooms').value : type.options[type.selectedIndex].textContent;
+  const suffix = handoff ? ' · Программа лояльности' : apartment && $('month').checked ? ' · Квартира месяца' : '';
+  $('printDate').textContent = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Yekaterinburg'})+' · '+p.name+' · '+room+suffix;
+  return {project:p.name,room};
+}
+function safeFilePart(value){
+  return value.replace(/[<>:"/\\|?*]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function pdfErrorCode(error){
+  const message=String(error?.message||error||'');
+  if(error?.pdfCode==='pdf_library')return 'pdf_library';
+  if(/unsupported color|color function/i.test(message))return 'pdf_color';
+  if(/canvas|memory|allocation|megapixel|out of memory/i.test(message))return 'pdf_canvas';
+  return error?.pdfStage==='save'?'pdf_save':'pdf_render';
+}
+function normalizePdfColors(doc){
+  const unsupported=/\b(?:color|lab|lch|oklab|oklch|color-mix)\(/i;
+  const canvas=doc.createElement('canvas');canvas.width=canvas.height=1;
+  const context=canvas.getContext('2d'),cache=new Map();
+  if(!context)return;
+  for(const element of [doc.body,...doc.body.querySelectorAll('*')]){
+    const style=doc.defaultView.getComputedStyle(element);
+    for(const property of ['color','background-color','border-top-color','border-right-color','border-bottom-color','border-left-color','outline-color','text-decoration-color']){
+      const value=style.getPropertyValue(property);
+      if(!unsupported.test(value))continue;
+      if(!cache.has(value)){
+        context.clearRect(0,0,1,1);context.fillStyle=value;context.fillRect(0,0,1,1);
+        const [r,g,b,a]=context.getImageData(0,0,1,1).data;cache.set(value,`rgba(${r},${g},${b},${a/255})`);
+      }
+      element.style.setProperty(property,cache.get(value),'important');
+    }
+    for(const property of ['box-shadow','text-shadow'])if(unsupported.test(style.getPropertyValue(property)))element.style.setProperty(property,'none','important');
+  }
+  canvas.width=canvas.height=0;
+}
+async function ensurePdfLibrary(){
+  if(typeof html2pdf==='function')return;
+  await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='html2pdf.bundle.min.js';
+    const fail=()=>{const error=new Error('PDF library unavailable');error.pdfCode='pdf_library';reject(error);};
+    const timer=setTimeout(fail,12000);
+    script.onload=()=>{clearTimeout(timer);typeof html2pdf==='function'?resolve():fail();};
+    script.onerror=()=>{clearTimeout(timer);fail();};document.head.append(script);
+  });
+}
+async function createPagedClientPdf(element,filename,onProgress){
+  await ensurePdfLibrary();
+  const existing=new Set(document.querySelectorAll('.html2pdf__overlay,.html2canvas-container'));
+  const options={margin:[12,12,12,12],enableLinks:false,image:{type:'jpeg',quality:.98},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.panel','.prog','.tile','tr']}};
+  let canvas=null,stage='render';
+  try{
+    for(const scale of [2,1]){
+      try{
+        const common={scale,useCORS:true,backgroundColor:'#ffffff',logging:false,onclone:normalizePdfColors,scrollX:0,scrollY:0};
+        let worker=html2pdf().set({...options,html2canvas:common}).from(element).toContainer();
+        const container=await worker.get('container'),page=await worker.get('pageSize');
+        const width=page.inner.px.width,height=Math.floor(width*page.inner.ratio),totalHeight=container.scrollHeight;
+        const count=Math.max(1,Math.ceil(totalHeight/height));
+        let pdf;
+        for(let index=0;index<count;index++){
+          onProgress(index+1,count);
+          worker=worker.set({html2canvas:{...common,width,height:Math.min(height,totalHeight-index*height),y:index*height,windowHeight:Math.max(window.innerHeight,totalHeight)}}).toCanvas();
+          canvas=await worker.get('canvas');
+          if(!canvas.width||!canvas.height)throw new Error('Empty canvas');
+          if(index===0)pdf=await html2pdf().set(options).from(canvas,'canvas').toPdf().get('pdf');
+          else{
+            pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',.98),'JPEG',12,12,page.inner.width,canvas.height*page.inner.width/canvas.width);
+          }
+          canvas.width=canvas.height=0;canvas=null;
+        }
+        stage='save';await pdf.save(filename,{returnPromise:true});return;
+      }catch(error){
+        if(scale===2&&stage==='render'&&pdfErrorCode(error)==='pdf_canvas'){
+          if(canvas)canvas.width=canvas.height=0;canvas=null;
+          for(const node of document.querySelectorAll('.html2pdf__overlay,.html2canvas-container'))if(!existing.has(node))node.remove();
+          continue;
+        }
+        if(error&&typeof error==='object')error.pdfStage=stage;
+        throw error;
+      }
+    }
+  }finally{
+    if(canvas)canvas.width=canvas.height=0;
+    for(const node of document.querySelectorAll('.html2pdf__overlay,.html2canvas-container'))if(!existing.has(node))node.remove();
+  }
+}
+$('printBtn').addEventListener('click',async()=>{
+  if ($('premiseType').value==='flat' && $('on-mort').checked && $('m-result').dataset.valid!=='true') {
+    alert('Проверьте параметры ипотеки перед сохранением PDF.');return;
+  }
+  const pendingSubsidy=$('on-subs').checked&&$('s-presets').dataset.pricingState==='pending';
+  const pendingLoyalty=$('on-loyalty').checked&&$('loyalty-subsidy').checked&&!$('loyalty-result').hidden&&$('loyalty-payment-status').dataset.pricingState==='pending';
+  if(pendingSubsidy||pendingLoyalty){alert('Дождитесь проверки условий банка перед сохранением PDF.');return;}
+  const button=$('printBtn');
+  const originalText=button.textContent;
+  const manualOpen=manualSubsidy.open;
+  const presetOpen=[...document.querySelectorAll('.subsidy-group')].map(section=>[section,section.open]);
+  const checkedRadios=[...document.querySelectorAll('input[type="radio"]:checked')];
+  const {project,room}=prepareClientDocument();
+  try {
+    button.disabled=true;
+    button.textContent='Создаём PDF…';
+    if ($('on-subs').checked && !$('s-result').hidden) manualSubsidy.open=true;
+    for (const [section] of presetOpen) if(section.classList.contains('subsidy-selected')) section.open=true;
+    document.body.classList.add('pdf-export');
+    await Promise.race([document.fonts?.ready||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,5000))]);
+    const filename='Расчёт для клиента · '+safeFilePart(project)+' · '+safeFilePart(room)+'.pdf';
+    await createPagedClientPdf(document.body,filename,(page,total)=>{button.textContent='PDF: страница '+page+' из '+total+'…';});
+    if(document.querySelector('.prog.on:not([hidden])')) document.dispatchEvent(new CustomEvent('calculator:pdf-generated'));
+  } catch (error) {
+    document.dispatchEvent(new CustomEvent('calculator:pdf-error',{detail:{code:pdfErrorCode(error)}}));
+    console.error('Не удалось создать PDF',error);
+    alert('Не удалось сохранить PDF. Обновите страницу и попробуйте ещё раз.');
+  } finally {
+    document.body.classList.remove('pdf-export');
+    manualSubsidy.open=manualOpen;
+    for (const [section,open] of presetOpen) section.open=open;
+    // Копия формы для PDF временно попадает в те же группы радиокнопок.
+    for (const radio of checkedRadios) radio.checked=true;
+    button.disabled=false;
+    button.textContent=originalText;
+  }
+});
+
+
+calc();
+</script>
+<script>
+const plans = (payment, rows) => rows.map(([percent, term, amount = payment]) => ({percent, term, payment: amount}));
+const byPermit = months => ({months, relative: true});
+const fixed = months => ({months, relative: false});
+const flatPlans = (rooms, payment, rows) => ({rooms, plans: plans(payment, rows)});
+const accessory = (percent, term, parking, storage) => ({
+  parking: parking == null ? [] : plans(parking, [[percent, term]]),
+  storage: storage == null ? [] : plans(storage, [[percent, term]]),
+});
+
+const housingProjects = [
+  {id:'vision', name:'Визион', phases:[
+    {id:'01.1', name:'01.1', permit:'2028-07-31', loyalty:true,
+      flats:[flatPlans(null,30000,[[15,byPermit(6)],[20,byPermit(5)],[30,byPermit(4)],[50,byPermit(1)]])],
+      ...accessory(20,byPermit(3),15000,10000)},
+    {id:'01.2', name:'01.2', permit:'2029-12-28', loyalty:true,
+      flats:[flatPlans(null,30000,[[20,byPermit(10)],[30,byPermit(8)],[50,byPermit(6)],[70,byPermit(4)]])],
+      ...accessory(20,byPermit(3),15000,10000)},
+  ]},
+  {id:'unik', name:'Юник', phases:[
+    {id:'first', name:'С3 · 1 этап', permit:'2027-06-30', loyalty:true,
+      flats:[
+        flatPlans(['0С','1С','2С'],20000,[[20,byPermit(3)],[30,byPermit(2)],[50,byPermit(1)]]),
+        flatPlans(['3С'],20000,[[15,byPermit(3)],[20,byPermit(2)],[30,byPermit(1)]]),
+      ], ...accessory(20,byPermit(1),15000,10000)},
+    {id:'second', name:'С1, С2 · 2 этап', permit:'2029-09-30', loyalty:null, flats:[], ...accessory(0,null,null,null)},
+  ]},
+  {id:'river', name:'Ривер', phases:[
+    {id:'first', name:'С1, С2, С3', ready:true, loyalty:true},
+  ]},
+  {id:'auro', name:'Ауро', phases:[
+    {id:'first', name:'С1, С2, С3 · 1 очередь', ready:true, loyalty:false,
+      flats:[
+        flatPlans(['0С','1С'],40000,[[30,fixed(2)],[50,fixed(4)],[70,fixed(6)]]),
+        flatPlans(['2С','3С'],40000,[[30,fixed(3)],[50,fixed(6)],[70,fixed(12)]]),
+      ], ...accessory(30,fixed(12),20000,10000)},
+    {id:'second', name:'С4, С5 · 2 очередь', permit:'2027-09-30', loyalty:false,
+      flats:[
+        flatPlans(['1С','3С'],null,[[30,byPermit(5),60000],[50,byPermit(4),50000],[70,byPermit(1),40000]]),
+        flatPlans(['0С','2С'],null,[[30,byPermit(3),60000],[50,byPermit(2),50000],[70,byPermit(1),40000]]),
+      ], ...accessory(20,byPermit(3),20000,null)},
+  ]},
+  {id:'park', name:'Парк Столиц', phases:[
+    {id:'second', name:'2 и 3 очереди', ready:true, loyalty:true,
+      flats:[flatPlans(null,50000,[[30,fixed(3)],[50,fixed(6)],[70,fixed(12)]])],
+      ...accessory(30,fixed(12),30000,20000)},
+    {id:'fifth', name:'5 очередь', permit:'2027-12-30', loyalty:false,
+      flats:[flatPlans(null,null,[[15,byPermit(6),100000],[20,byPermit(5),80000],[30,byPermit(4),60000],[50,byPermit(1),50000]])],
+      ...accessory(30,byPermit(3),20000,10000)},
+  ]},
+  {id:'line', name:'Лайн', phases:[
+    {id:'first', name:'С4, С5 · 1 очередь', permit:'2028-03-30', loyalty:false, excludedRooms:['1С'],
+      flats:[
+        flatPlans(['2С'],null,[[15,byPermit(6),50000],[30,byPermit(4),40000],[50,byPermit(1),30000]]),
+        flatPlans(['0С','3С'],null,[[15,byPermit(5),50000],[20,byPermit(4),40000],[30,byPermit(1),30000]]),
+      ], ...accessory(20,byPermit(3),20000,10000)},
+  ]},
+  {id:'luxo', name:'Люксо', phases:[
+    {id:'first', name:'С1, С2, С3', permit:'2029-06-29', loyalty:true, excludedRooms:['0С'],
+      flats:[
+        flatPlans(['1С'],null,[[20,byPermit(10),50000],[30,byPermit(8),40000],[50,byPermit(6),30000]]),
+        flatPlans(['2С','3С','4С'],null,[[15,byPermit(10),50000],[25,byPermit(8),40000],[50,byPermit(3),30000]]),
+      ], ...accessory(30,byPermit(3),20000,10000)},
+  ]},
+];
+
+const housingKeys = {
+  'Визион 01.1':['vision',0], 'Визион 01.2':['vision',1], 'Лайн':['line',0], 'Люксо':['luxo',0],
+  'Парк столиц 5':['park',1], 'Ауро 1':['auro',0], 'Ауро 2':['auro',1],
+  'Парк столиц 2':['park',0], 'Парк столиц 3':['park',0], 'Ривер':['river',0],
+  'Юник 01.1':['unik',0], 'Юник 01.2':['unik',1]
+};
+const commercialMortgagePrograms = [
+  {bank:'Совкомбанк',advance:30.01,rate:19.99},
+  {bank:'Сбер',advance:30.1,rate:19.2},
+  {bank:'МКБ',advance:30.01,rate:19.99},
+  {bank:'Совкомбанк',advance:20.1,rate:18.9},
+  {bank:'Абсолют',advance:20.1,rate:20.25},
+  {bank:'ВТБ',advance:30.1,rate:20.9}
+];
+const roomTypes = ['0С','1С','2С','3С','4С'];
+const localQuoteDate = new Intl.DateTimeFormat('sv-SE',{
+  timeZone:'Asia/Yekaterinburg',year:'numeric',month:'2-digit',day:'2-digit'
+});
+const bundleAccessories = ['parking','storage'];
+function housingTerms(project){
+  const key = housingKeys[project];
+  return key ? housingProjects.find(item=>item.id===key[0]).phases[key[1]] : null;
+}
+function loyaltyCalculation(base, discounted, clean, own, subsidy){
+  if (![base,discounted,clean,own].every(Number.isSafeInteger) ||
+      base<=0 || discounted<=0 || discounted>clean || clean>base || own<0) return null;
+  const minPv = 201 / 1000;
+  const debtFactor = 1 + 221 / 10000;
+  const floor = subsidy ? clean : Math.max(clean,discounted);
+  const normalPrice = subsidy ? base : floor;
+  if (own >= Math.ceil(normalPrice * 201 / 1000)) return null;
+  const creditCharge = gap => Math.ceil(gap * 221 / 10000);
+  let price, gap, points, bankCap = 0;
+  if (subsidy) {
+    gap = Math.max(0,Math.ceil((base-own)*0.253-own));
+    points = gap + creditCharge(gap);
+    price = base + points + 1;
+    const deficit = Math.ceil(price * 201 / 1000) - own - gap;
+    if (deficit > 0) {
+      gap += Math.ceil((deficit+1)/(1-minPv*debtFactor));
+      points = gap + creditCharge(gap);
+      price = base + points + 1;
+    }
+    const loan = price-own-gap;
+    const originalBudget = base-clean;
+    const workbookCap = Math.round(loan*originalBudget/(price*(1-minPv)));
+    bankCap = Math.max(0,Math.min(originalBudget,loan,workbookCap,price-points-clean));
+  } else {
+    const beforeDiscount = Math.ceil(base*(1+0.2582454)-own)+3;
+    const maxDiscount = 1-(floor-own)/((base*(1+0.25125)-own)*(1-minPv));
+    price = Math.max(floor,Math.ceil(beforeDiscount*(1-maxDiscount)));
+    gap = Math.max(0,Math.ceil(price*201/1000)-own);
+    points = gap + creditCharge(gap);
+    const shortfall = floor - (price-points);
+    if (shortfall > 0) {
+      price += Math.ceil((shortfall+2)/(1-minPv*debtFactor));
+      gap = Math.max(0,Math.ceil(price*201/1000)-own);
+      points = gap + creditCharge(gap);
+    }
+  }
+  const advance = own+gap, mortgage = price-advance;
+  if (![price,advance,mortgage,points,bankCap].every(Number.isSafeInteger) ||
+      mortgage<=0 || gap<=0 || advance<Math.ceil(price*201/1000) || price-points-bankCap<floor) return null;
+  return {price,advance,mortgage,points,gap,bankCap,floor,charge:creditCharge(gap),fee:Math.round(gap*4.5/100)};
+}
+function allowsInstallments(project) {
+  return CONFIG.projects.find(item=>item.name===project)?.installments!==false;
+}
+function installmentQuotes(context, terms, base, client, validApartment){
+  if (!allowsInstallments(context.project)) return {note:'В проекте «Ривер» рассрочка недоступна.'};
+  const {type,rooms,ready}=context;
+  if (type === 'commercial') {
+    if (!(base>0)) return {note:'Введите базовую цену.'};
+    const rate = ready ? 30 : 20;
+    const term = ready ? '12 мес.' : 'До ввода';
+    return {note:'Размер и даты последующих платежей согласуются отдельно.',
+      options:[{percent:rate,price:base,advance:Math.ceil(base*rate/100),term,payment:null,months:ready?12:null}]};
+  }
+  if (!terms) return {note:'В документе нет условий рассрочки для выбранного проекта.'};
+  if (type==='flat' && terms.excludedRooms?.includes(rooms)) return {note:'Рассрочка для этой типологии в выбранном проекте недоступна.'};
+  const offers = type==='flat' ? terms.flats?.find(group=>!group.rooms || group.rooms.includes(rooms))?.plans : terms[type];
+  if (!offers?.length) return {note:'В условиях застройщика нет рассрочки для выбранного помещения.'};
+  if (!(base>0) || (type==='flat' && !validApartment)) return {note:'Введите корректную цену помещения.'};
+  const tiers = type==='flat' ? offers : [...offers,{...offers[0],percent:50}];
+  const date = new Date(context.date+'T00:00:00');
+  const options = tiers.flatMap(offer=>{
+    let term = offer.term.months+' мес.';
+    let months = offer.term.months;
+    if (offer.term.relative) {
+      const deadline = shiftMonths(new Date(terms.permit+'T00:00:00'),-offer.term.months);
+      if (date && deadline<=date) return [];
+      term = 'До '+deadline.toLocaleDateString('ru-RU');
+      months = date ? (deadline<=shiftMonths(date,6) ? 6 : 7) : null;
+    }
+    const price = offer.percent < 50 ? base : type==='flat' ? client : Math.round(base*.95);
+    return [{percent:offer.percent,price,advance:Math.ceil(price*offer.percent/100),term,payment:offer.payment,months}];
+  });
+  return options.length ? {options,note:'Остаток рассчитан после первого взноса.'}
+    : {note:'Сроки доступных рассрочек истекли.'};
+}
+function renderInstallments(context,terms,base,client,validApartment){
+  const {options,note} = installmentQuotes(context,terms,base,client,validApartment);
+  $('install-note').textContent = note;
+  const table = $('install-table');
+  $('install-scroll').hidden = !options;
+  $('install-scroll-note').hidden = !options || options.length<2;
+  table.hidden = !options;
+  table.replaceChildren();
+  if (!options) return;
+  table.style.setProperty('--install-columns',options.length+1);
+  const head = table.createTHead().insertRow();
+  const heading = document.createElement('th');
+  heading.scope = 'col';
+  heading.textContent = 'Вариант';
+  head.append(heading);
+  options.forEach(option=>{
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = pct(option.percent);
+    head.append(th);
+  });
+  const rows = [
+    ['Цена договора',option=>rub(option.price)],
+    ['Первый взнос',option=>rub(option.advance)],
+    ['Срок',option=>option.term],
+    ['Ежемесячный платёж',option=>option.payment==null?'Уточнить':rub(option.payment)],
+    ['Остаток после взноса',option=>rub(option.price-option.advance)]
+  ];
+  const body = table.createTBody();
+  rows.forEach(([title,value])=>{
+    const row = body.insertRow();
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = title;
+    row.append(label);
+    for (const option of options) row.insertCell().textContent=value(option);
+  });
+  return options;
+}
+function renderLoyalty(context,terms,base,site,client,validApartment){
+  const result = $('loyalty-result');
+  const note = $('loyalty-note');
+  const available = Boolean(terms?.loyalty);
+  $('loyalty-form').hidden = !available;
+  result.hidden = true;
+  if (!available) {
+    note.textContent = terms ? 'Выбранный проект или очередь не участвует в программе.' : 'Для этой очереди участие в программе нужно подтвердить.';
+    return;
+  }
+  const subsidy = $('loyalty-subsidy').checked;
+  const own = num($('loyalty-own').value);
+  const handoff=transferredLoyalty(base,site,$('month').checked);
+  const previous = handoff?.subsidy===subsidy ? handoff : null;
+  if (!validApartment || !(client>0)) {
+    note.textContent = 'Введите корректную базовую цену и цену на сайте.';
+    return;
+  }
+  const clean = client;
+  const quote = previous || loyaltyCalculation(base,client,clean,own,subsidy);
+  if (!quote) {
+    note.textContent = 'Для указанной суммы собственных средств добор не нужен или параметры выходят за условия программы.';
+    return;
+  }
+  for (const key of ['price','advance','mortgage','points','fee']) $('loyalty-'+key).textContent = rub(quote[key]);
+  const referencePrice = previous ? previous.referencePrice : subsidy ? base : client;
+  if ($('on-loyalty').checked && !previous) loyaltyQuotes.set(quote.price,{...quote,subsidy,referencePrice,original:{base,clean,own}});
+  $('loyalty-client').textContent = rub(referencePrice);
+  $('loyalty-credit').textContent = rub(quote.gap);
+  note.textContent = subsidy ? 'Расчёт с субсидированием ставки.' : 'Расчёт со скидкой.';
+  result.hidden = false;
+  renderLoyaltyPayment({quote,subsidy,base,client,clean,own,previous});
+  renderLoyaltyDiscountPayments(quote,context.project,subsidy);
+}
+function commercialRentMinimum(project,area,floor){
+  if (project==='Бизнес клуб') {
+    const bands = [[20,50,1900],[51,200,1700],[201,300,1600],[301,Infinity,1500]];
+    return bands.find(([min,max])=>area>=min && area<=max)?.[2];
+  }
+  if (project==='Ауро 1' || project==='Ауро 2') return {'1':2000,'2':1500}[floor];
+  return undefined;
+}
+function renderCommercial(context,price){
+  const mortgage = Number.isSafeInteger(price) && price>0;
+  $('cm-result').hidden = !mortgage;
+  $('cm-status').textContent = mortgage ? '' : 'Введите базовую или согласованную цену продажи.';
+  if (mortgage) {
+    $('cm-price').textContent=rub(price);
+    const table = $('cm-table');
+    table.replaceChildren();
+    const head = table.createTHead().insertRow();
+    for (const title of ['Банк','ПВ','Первый взнос','Сумма кредита','Ставка','Срок','Платёж в месяц']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = title;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    for (const program of commercialMortgagePrograms) {
+      const advance = Math.ceil(price*program.advance/100);
+      const loan = price-advance;
+      const row = body.insertRow();
+      const values = [
+        program.bank,
+        program.advance.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})+'%',
+        rub(advance),
+        rub(loan),
+        program.rate.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:2})+'%',
+        '30 лет',
+        rub(ann(loan,program.rate,30*12))
+      ];
+      values.forEach((value,index)=>{
+        const cell = document.createElement(index===0?'th':'td');
+        if (index===0) cell.scope='row';
+        cell.textContent=value;
+        row.append(cell);
+      });
+    }
+  }
+
+  const area=$('rent-area').valueAsNumber;
+  const agreed=num($('rent-agreed').value);
+  const auro=context.project==='Ауро 1' || context.project==='Ауро 2';
+  $('rent-floor-field').hidden=!auro;
+  const minimum=commercialRentMinimum(context.project,area,$('rent-floor').value);
+  const rentRate=agreed || minimum;
+  const rent=area>0 && rentRate>0 && Number.isSafeInteger(Math.round(area*rentRate));
+  $('rent-result').hidden=!rent;
+  if (!rent) {
+    $('rent-status').textContent=auro?'Укажите площадь и этаж или согласованную ставку.':'Укажите площадь и, если для неё нет ставки в условиях, согласованную ставку.';
+    return;
+  }
+  const estimate = agreed ? '' : 'от ';
+  $('rent-status').textContent=agreed?'':'Расчёт по минимальной ставке из условий.';
+  $('rent-rate').textContent=estimate+rub(rentRate);
+  $('rent-payment').textContent=estimate+rub(area*rentRate);
+}
+function renderBundle(context){
+  for (const type of bundleAccessories) {
+    const input = $('bundle-'+type);
+    const entered = input.value.trim()!=='';
+    if (!entered) {
+      $('bundle-'+type+'-terms').textContent='';
+      $('bundle-'+type+'-program').replaceChildren();
+      delete $('bundle-'+type+'-program').dataset.programs;
+      continue;
+    }
+    const price = num(input.value);
+    const terms=housingTerms(context.project);
+    const offers=installmentQuotes({...context,type},terms,price,price,true).options || [];
+    const accessoryPrograms=[{id:'full',label:'100% оплата',program:'full',note:'Укажите итоговую сумму договоров с учётом согласованных скидок.'}];
+    offers.forEach((offer,index)=>accessoryPrograms.push({id:'install-'+index,label:'Рассрочка · взнос '+pct(offer.percent)+' · '+offer.term,program:'installments',note:'Взнос: '+rub(Math.ceil(price*offer.percent/100))+'; срок: '+offer.term+'. Регулярный платёж по одному объекту: '+rub(offer.payment)+'. Для нескольких объектов платежи суммируются.'}));
+    const project=CONFIG.projects[sel.value];
+    const trancheDate=terms?.permit ? shiftMonths(new Date(terms.permit+'T00:00:00'),-3) : null;
+    if (project.ready===false && trancheDate && trancheDate>new Date(context.date+'T00:00:00')) {
+      accessoryPrograms.push({id:'tr',label:'Траншевая ипотека',program:'full',note:'ПВ от 20,1%. Первый транш — 5%; второй — за 3 месяца до РНВ ('+trancheDate.toLocaleDateString('ru-RU')+'). При ПВ от 40% предусмотрена скидка 5%: введите уже итоговую сумму договоров. Подробный расчёт — в разделе траншевой ипотеки для выбранного типа помещения.'});
+    }
+    const programSelect=$('bundle-'+type+'-program');
+    const signature=accessoryPrograms.map(item=>item.id+'='+item.label).join('|');
+    if (programSelect.dataset.programs!==signature) {
+      const previous=programSelect.value;
+      programSelect.replaceChildren(...accessoryPrograms.map(item=>new Option(item.label,item.id)));
+      if (accessoryPrograms.some(item=>item.id===previous)) programSelect.value=previous;
+      programSelect.dataset.programs=signature;
+    }
+    const accessoryChoice=accessoryPrograms.find(item=>item.id===programSelect.value);
+    $('bundle-'+type+'-terms').textContent=accessoryChoice?.note || '';
+  }
+}
+const subsidyPresetGroups = [
+  {id:'standard',title:'Субсидирование стандартной',programs:[[11.9,180],[12.49,240],[12.99,360]]},
+  {id:'family',title:'Субсидирование семейной',eligibleChildren:1,note:'Обе программы рассчитаны для семьи с одним ребёнком.',programs:[[7.5,360],[6,180]]}
+];
+const loyaltyPaymentPrograms = subsidyPresetGroups.flatMap(group=>group.programs.map(([rate,months])=>({
+  rate,months,family:group.id==='family',eligibleChildren:group.eligibleChildren
+})));
+const bankPricingCache=new Map();
+function bankPricing(payload) {
+  const key=JSON.stringify(payload);
+  const cached=bankPricingCache.get(key);
+  if (cached) return cached;
+  const pending={state:'pending'};
+  bankPricingCache.set(key,pending);
+  if (bankPricingCache.size>40) bankPricingCache.delete(bankPricingCache.keys().next().value);
+  // Debounce each request by key. Only the result for the current inputs is rendered.
+  setTimeout(async()=>{
+    const abort=new AbortController();
+    const timeout=setTimeout(()=>abort.abort(),8000);
+    try {
+      const response=await fetch(document.querySelector('meta[name=bank-pricing]').content,{
+        method:'POST',headers:{'Content-Type':'application/json'},body:key,
+        credentials:'omit',signal:abort.signal
+      });
+      if(!response.ok) throw Error('pricing unavailable');
+      bankPricingCache.set(key,{state:'ready',data:await response.json()});
+    } catch {
+      bankPricingCache.set(key,{state:'error'});
+    } finally {
+      clearTimeout(timeout);
+    }
+    calc();
+  },200);
+  return pending;
+}
+function bankStatusText(state) {
+  return state==='pending'?'Проверяем условия банка…':'Не удалось проверить условия банка. Проверьте подключение и обновите страницу.';
+}
+function renderLoyaltyPayment({quote,subsidy,base,client,clean,own,previous}) {
+  const panel=$('loyalty-payment-panel');
+  panel.hidden=!subsidy;
+  if (panel.hidden) return;
+  const program=loyaltyPaymentPrograms[$('loyalty-rate-program').selectedIndex];
+  const children=Number($('loyalty-kids').value);
+  $('loyalty-kids-field').hidden=!program.family;
+  const resultPanel=$('loyalty-payment-result');
+  const status=$('loyalty-payment-status');
+  status.dataset.pricingState='';
+  resultPanel.hidden=true;
+  status.hidden=false;
+  if (!$('on-loyalty').checked) return;
+  if(program.family&&children!==program.eligibleChildren) {
+    status.textContent='Это предложение семейного субсидирования рассчитано для семьи с одним ребёнком.';
+    return;
+  }
+  const original=previous?.original??{base,clean,own};
+  const index=$('loyalty-rate-program').selectedIndex;
+  const state=bankPricing({kind:'loyalty',...original,index});
+  status.dataset.pricingState=state.state;
+  if(state.state!=='ready'){
+    status.textContent=bankStatusText(state.state);
+    return;
+  }
+  if(!state.data.allowed) {
+    const topUp=previous?null:state.data.additionalOwn;
+    status.textContent=topUp!==null?'Чтобы вариант прошёл, добавьте '+rub(topUp)+' собственных средств и пересчитайте. Всего своих средств: '+rub(own+topUp)+'.'
+      :'При этих исходных ценах программа не проходит по условиям субсидирования.';
+    return;
+  }
+  status.hidden=true;
+  resultPanel.hidden=false;
+  const subsidized=program.family?Math.min(quote.mortgage,CONFIG.family[children][1]):quote.mortgage;
+  const market=quote.mortgage-subsidized;
+  const subsidizedPayment=ann(subsidized,program.rate,program.months);
+  const marketPayment=ann(market,CONFIG.stdRate,program.months);
+  const result={subsidized,market,subsidizedPayment,marketPayment,monthly:subsidizedPayment+marketPayment};
+  const rate=program.rate.toLocaleString('ru-RU');
+  $('loyalty-payment-terms').textContent=(program.family?'Семейная':'Стандартная')+' · '+rate+'% · '+program.months+' мес.';
+  $('loyalty-monthly').textContent=rub(result.monthly)+'/мес.';
+  const split=$('loyalty-payment-split');
+  split.hidden=result.market===0;
+  split.textContent='Льготная часть '+rub(result.subsidized)+' под '+rate+'%: '+rub(result.subsidizedPayment)+'/мес. · Стандартная часть '+rub(result.market)+' под '+CONFIG.stdRate.toLocaleString('ru-RU')+'%: '+rub(result.marketPayment)+'/мес.';
+}
+function renderLoyaltyDiscountPayments(quote,project,subsidy) {
+  const panel=$('loyalty-discount-panel');
+  panel.hidden=subsidy;
+  if (panel.hidden) return;
+  const years=$('loyalty-discount-term').valueAsNumber;
+  const children=Number($('loyalty-discount-kids').value);
+  const validTerm=Number.isInteger(years) && years>=1 && years<=30;
+  $('loyalty-discount-disability-field').hidden=children===0;
+  $('loyalty-discount-payment-status').hidden=validTerm;
+  $('loyalty-discount-payment-result').hidden=!validTerm;
+  if (!validTerm) return;
+  const months=years*12;
+  const loan=quote.mortgage;
+  const standardRate=CONFIG.stdRate;
+  const rateLabel=rate=>rate.toLocaleString('ru-RU')+'%';
+  $('loyalty-discount-standard-terms').textContent='Стандартная ипотека · '+rateLabel(standardRate)+' · '+months+' мес.';
+  $('loyalty-discount-standard-payment').textContent=rub(ann(loan,standardRate,months))+'/мес.';
+  $('loyalty-discount-family-card').hidden=children===0;
+  if (children===0) return;
+  const advance={amount:quote.advance,isPercent:false,meetsMinimum:quote.advance>=Math.ceil(quote.price*201/1000)};
+  const {rate,limit}=familyMortgageTerms(project,children,advance,quote.price,$('loyalty-discount-disability').checked);
+  const familyLoan=Math.min(loan,limit);
+  const marketLoan=loan-familyLoan;
+  const payment=ann(familyLoan,rate,months)+ann(marketLoan,standardRate,months);
+  $('loyalty-discount-family-terms').textContent='Семейная ипотека · '+rateLabel(rate)+' · '+months+' мес.';
+  $('loyalty-discount-family-payment').textContent=rub(payment)+'/мес.';
+  const split=$('loyalty-discount-family-split');
+  split.hidden=marketLoan===0;
+  split.textContent=marketLoan>0?'Комбо: '+rub(familyLoan)+' под '+rateLabel(rate)+' и '+rub(marketLoan)+' под '+rateLabel(standardRate)+'.':'';
+}
+function subsidyAdvanceSuggestion(base,advance,pv,kv,budget){
+  if (![base,advance,pv,kv,budget].every(Number.isFinite) || base<=0 || advance<0 || advance>=base || pv<0 || pv>=100 || kv<0 || kv>100 || budget<0) return null;
+  const fits=amount=>amount>=Math.ceil(base*20.1/100) && (base-amount)*kv/100<=budget+1e-7;
+  if (fits(advance)) return null;
+  // Поле ПВ редактируется с точностью 0,01%. Обе подсказки относятся к одному взносу.
+  const amountAt=hundredths=>Math.ceil(base*(hundredths/100)/100);
+  let hundredths=kv===0?2010:Math.max(2010,Math.ceil((base-budget*100/kv)*10000/base-1e-9));
+  let targetAdvance=amountAt(hundredths);
+  while (hundredths<10000 && !fits(targetAdvance)) {
+    hundredths++;
+    targetAdvance=amountAt(hundredths);
+  }
+  const minimumHundredths=Math.ceil(Math.max(20.1,pv)*100-1e-9);
+  while (hundredths>minimumHundredths && fits(amountAt(hundredths-1))) {
+    hundredths--;
+    targetAdvance=amountAt(hundredths);
+  }
+  if (hundredths>=10000 || targetAdvance>=base) return {fullPayment:true};
+  const targetPercent=hundredths/100;
+  return {targetPercent,targetAdvance,extraPercent:Math.max(0,targetPercent-pv),extraAmount:Math.max(0,targetAdvance-advance)};
+}
+function subsidyAutomaticAdvance(base,kv,budget){
+  if (![base,kv,budget].every(Number.isFinite) || base<=0 || kv<0 || kv>100 || budget<0) return null;
+  const minimum=Math.ceil(base*20.1/100);
+  if (minimum>=base) return null;
+  const suggestion=subsidyAdvanceSuggestion(base,minimum,20.1,kv,budget);
+  if (suggestion?.fullPayment) return null;
+  return suggestion?{percent:suggestion.targetPercent,amount:suggestion.targetAdvance}:{percent:20.1,amount:minimum};
+}
+function initializeSubsidyPresets(){
+  for (const group of subsidyPresetGroups) {
+    const section=document.createElement('details');
+    section.className='drop subsidy-group';
+    const heading=document.createElement('summary');
+    const checkbox=document.createElement('input');
+    checkbox.type='checkbox';checkbox.className='no-print';
+    checkbox.setAttribute('aria-label','Выбрать '+group.title.toLowerCase());
+    checkbox.addEventListener('click',event=>event.stopPropagation());
+    checkbox.addEventListener('change',()=>{section.open=checkbox.checked;section.classList.toggle('subsidy-selected',checkbox.checked);calc();});
+    const title=document.createElement('span');title.textContent=group.title;
+    heading.append(checkbox,title);
+    section.append(heading);
+    if (group.note) {
+      const note=document.createElement('p');
+      note.className='note';
+      note.textContent=group.note;
+      section.append(note);
+    }
+    const scroll=document.createElement('div');
+    scroll.className='tablebox';
+    scroll.tabIndex=0;
+    scroll.setAttribute('role','region');
+    scroll.setAttribute('aria-label',group.title);
+    const table=document.createElement('table');
+    table.className='program-table';
+    const head=table.createTHead().insertRow();
+    for (const title of ['Ставка, %','ПВ, %','ПВ, ₽','Срок, мес.','Расчёт']) {
+      const cell=document.createElement('th');
+      cell.scope='col';
+      cell.textContent=title;
+      head.append(cell);
+    }
+    const body=table.createTBody();
+    group.programs.forEach(([rate,months],index)=>{
+      const row=body.insertRow();
+      row.dataset.subsidyPreset='';
+      row.dataset.pvManual='false';
+      for (const [key,value,min,max,step] of [['rate',rate,0,100,.01],['pv',20.1,20.1,99.99,.01],['months',months,1,360,1]]) {
+        const cell=row.insertCell();
+        const input=document.createElement('input');
+        input.type='number'; input.className='sm'; input.value=value;
+        input.min=min; input.max=max; input.step=step;
+        input.dataset.parameter=key;
+        input.setAttribute('aria-label',group.title+' · программа '+(index+1)+' · '+{rate:'Ставка, %',pv:'ПВ, %',months:'Срок, мес.'}[key]);
+        input.addEventListener('input',()=>{if(key==='pv')row.dataset.pvManual='true';calc();});
+        if (key==='rate') guardRate(input);
+        cell.append(input);
+        if (key==='pv') {
+          const auto=document.createElement('button');auto.type='button';auto.className='preset-pv-auto no-print';auto.textContent='Подобрать ПВ';auto.hidden=true;auto.dataset.pvAuto='';
+          auto.setAttribute('aria-label',group.title+' · программа '+(index+1)+' · подобрать ПВ автоматически');
+          auto.addEventListener('click',()=>{row.dataset.pvManual='false';calc();});cell.append(auto);
+          const hint=document.createElement('span');hint.className='preset-pv-hint no-print';hint.dataset.pvPercentHint='';cell.append(hint);
+          const moneyCell=row.insertCell();
+          const amount=document.createElement('strong');amount.className='preset-advance';amount.dataset.pvAmount='';moneyCell.append(amount);
+          const moneyHint=document.createElement('span');moneyHint.className='preset-pv-hint no-print';moneyHint.dataset.pvAmountHint='';moneyCell.append(moneyHint);
+        }
+      }
+      row.insertCell().className='preset-result';
+    });
+    scroll.append(table);section.append(scroll);$('s-presets').append(section);
+  }
+}
+function renderSubsidyPresets(context,base,client,ok,handoff){
+  const rows=[...document.querySelectorAll('[data-subsidy-preset]')];
+  const active=$('on-subs').checked && rows.some(row=>row.closest('.subsidy-selected'));
+  const read=(row,key)=>row.querySelector('[data-parameter="'+key+'"]').valueAsNumber;
+  const advances=rows.map(row=>row.dataset.pvManual==='true'?(read(row,'pv')||0):null);
+  const state=active&&ok?bankPricing({kind:'presets',base,clean:client,advances,
+    original:handoff?.subsidy?handoff.original:undefined}):null;
+  $('s-presets').dataset.pricingState=state?.state??'';
+  let best=Infinity;
+  rows.forEach((row,index)=>{
+    const output=row.querySelector('.preset-result');
+    const percentHint=row.querySelector('[data-pv-percent-hint]');
+    const amountHint=row.querySelector('[data-pv-amount-hint]');
+    const amount=row.querySelector('[data-pv-amount]');
+    const pvField=row.querySelector('[data-parameter=pv]');
+    const manual=advances[index]!==null;
+    row.querySelector('[data-pv-auto]').hidden=!manual;
+    output.replaceChildren();
+    percentHint.textContent=amountHint.textContent='';
+    amount.textContent='—';
+    if (!state||state.state!=='ready'){
+      output.textContent=!ok?'Проверьте цены.':state?bankStatusText(state.state):'';
+      return;
+    }
+    const checked=state.data[index];
+    if(!manual) pvField.value=checked.pv??20.1;
+    if(checked.advance>0&&checked.pv>=20.1) amount.textContent=rub(checked.advance);
+    const rate=read(row,'rate'),months=read(row,'months');
+    if (!checked.allowed || !Number.isFinite(rate) || rate<0 || rate>100 || !Number.isInteger(months) || months<1 || months>360) {
+      output.textContent=checked.fullPayment?'Для этой программы нужен ПВ 100% — выберите полную оплату.'
+        :checked.invalid?'Проверьте параметры программы.':'Программа недоступна при указанных условиях.';
+      const suggestion=checked.suggestion;
+      if (suggestion?.fullPayment) percentHint.textContent='Нужен ПВ 100%.';
+      else if (suggestion) {
+        const format=value=>value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+        percentHint.textContent='Добавьте '+format(suggestion.extraPercent)+' п.п. → ПВ '+format(suggestion.targetPercent)+'%';
+        amountHint.textContent='Добавьте '+rub(suggestion.extraAmount)+' → ПВ '+rub(suggestion.targetAdvance);
+      }
+      return;
+    }
+    const loan=base-checked.advance;
+    const payment=ann(loan,rate,months);
+    if(row.closest('.subsidy-selected')) best=Math.min(best,payment);
+    for (const text of ['Платёж: '+rub(payment)+'/мес.','Первый взнос: '+rub(checked.advance),'Кредит: '+rub(loan)]) {
+      const line=document.createElement('div');line.textContent=text;output.append(line);
+    }
+  });
+  if (active&&Number.isFinite(best)) $('hl-subs').textContent='от '+rub(best)+'/мес';
+}
+
+initializeSubsidyPresets();
+for (const program of loyaltyPaymentPrograms) {
+  const label=(program.family?'Семейная':'Стандартная')+' · '+program.rate.toLocaleString('ru-RU')+'% · '+program.months+' мес.';
+  $('loyalty-rate-program').add(new Option(label));
+}
+for (const id of ['loyalty-rate-program','loyalty-kids']) $(id).addEventListener('change',calc);
+for (const id of ['loyalty-discount-term','loyalty-discount-kids','loyalty-discount-disability']) $(id).addEventListener('input',calc);
+function renderPurchasePrograms({base,site,client,ok,handoff}){
+  const project = CONFIG.projects[sel.value];
+  const type = $('premiseType').value;
+  const rooms = roomTypes[$('rooms').selectedIndex];
+  const context = {project:project.name,type,rooms,ready:project.ready===true,date:localQuoteDate.format(new Date())};
+  const terms = housingTerms(project.name);
+  const isApartment = type==='flat';
+  const price = isApartment ? base : num($('otherBase').value);
+  renderInstallments(context,terms,price,client,ok && client>0);
+  $('bundle').hidden = !isApartment;
+  if (!isApartment) {
+    const agreed = num($('commercial-price').value);
+    const full = type==='commercial' ? (price>0 ? agreed || price : NaN) : Math.round(price*.95);
+    $('other-full-price').textContent = full>0 ? rub(full) : '—';
+    if (type==='commercial') renderCommercial(context,full);
+    return;
+  }
+  renderSubsidyPresets(context,base,client,ok,handoff);
+  renderLoyalty(context,terms,base,site,client,ok);
+  renderBundle(context);
+}
+function updateProject(){
+  const project = CONFIG.projects[sel.value];
+  project.rnv = housingTerms(project.name)?.permit || '';
+  delete $('tr-rnv').dataset.touched;
+  $('tr-rnv').value = project.rnv;
+  $('commercial-price').value='';
+  $('rent-floor').value='';
+  $('rent-agreed').value='';
+  const types = $('premiseType');
+  const businessClub = project.name==='Бизнес клуб';
+  for (const option of types.options) option.disabled=businessClub && option.value!=='commercial';
+  if (businessClub) types.value='commercial';
+  updatePremiseType();
+}
+let lastTrancheIsAccessory = false;
+let apartmentTrancheRate = String(CONFIG.tranche.rate);
+let accessoryTrancheRate = String(CONFIG.tranche.rate);
+function updatePremiseType(){
+  const apartment = $('premiseType').value==='flat';
+  const commercial = $('premiseType').value==='commercial';
+  const accessory = !apartment && !commercial;
+  $('bundle').open=false;
+  for (const type of bundleAccessories) $('bundle-'+type).value='';
+  if (accessory!==lastTrancheIsAccessory) {
+    if (accessory) apartmentTrancheRate=$('tr-rate').value;
+    else accessoryTrancheRate=$('tr-rate').value;
+    $('tr-rate').value=accessory ? accessoryTrancheRate : apartmentTrancheRate;
+    lastTrancheIsAccessory=accessory;
+  }
+  loyaltyQuotes.clear();
+  $('h-flat').textContent = apartment ? 'Квартира' : 'Помещение';
+  $('apartmentFields').hidden = !apartment;
+  $('otherPriceField').hidden = apartment;
+  $('commercial-price-field').hidden = !commercial;
+  for (const section of $('purchasePrograms').querySelectorAll('[data-prog]')) {
+    const program = section.dataset.prog;
+    if (program==='installments') {
+      section.hidden=!allowsInstallments(CONFIG.projects[sel.value].name);
+      if (section.hidden) {
+        $('on-installments').checked=false;
+        $('body-installments').hidden=true;
+        section.classList.remove('on');
+      }
+    }
+    else if (program==='other-full') section.hidden=apartment;
+    else if (program==='commercial-mort' || program==='rent') section.hidden=!commercial;
+    else if (program==='tr') section.hidden=commercial;
+    else section.hidden=!apartment;
+  }
+  calc();
+}
+const manualSubsidy = $('s-manual');
+let missingResources=false;
+for (const [key,url] of Object.entries(CONFIG.resources)) {
+  if (!url) { missingResources=true; continue; }
+  const link=$('resource-'+key);
+  link.href=url;
+  link.removeAttribute('aria-disabled');
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+}
+$('resources-pending').hidden=!missingResources;
+for (const link of document.querySelectorAll('[data-jump-program]')) {
+  link.addEventListener('click',()=>{
+    const toggle=$('on-'+link.dataset.jumpProgram);
+    if (!toggle.disabled && !toggle.checked) toggle.click();
+  });
+}
+sel.addEventListener('change',updateProject);
+$('premiseType').addEventListener('change',()=>{
+  for (const id of ['otherBase','commercial-price','rent-area','rent-floor','rent-agreed']) $(id).value='';
+  updatePremiseType();
+});
+$('rooms').addEventListener('change',()=>{ loyaltyQuotes.clear(); calc(); });
+for (const id of ['loyalty-discount','loyalty-subsidy']) {
+  $(id).addEventListener('change',()=>{ loyaltyQuotes.clear(); calc(); });
+}
+for (const id of ['rent-area','rent-floor']) {
+  $(id).addEventListener('input',calc);
+}
+for (const type of bundleAccessories) $('bundle-'+type+'-program').addEventListener('change',calc);
+updateProject();
+
+</script>
+</body>
+</html>
