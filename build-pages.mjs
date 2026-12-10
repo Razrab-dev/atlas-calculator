@@ -11,8 +11,8 @@ if(/agentRates|agent-presentation|reward-|вознагражден|data-paramete
 }
 const folder=resolve(process.argv[2]??'dist-pages');
 await mkdir(folder,{recursive:true});
-await writeFile(resolve(folder,'index.html'),html.replace(marker,'content="'+api+'"'));
-for(const file of ['html2pdf.bundle.min.js','html2pdf.bundle.min.js.LICENSE.txt']){
+await writeFile(resolve(folder,'index.html'),html.replace(marker,'content="'+api+'"').replace('</head>','<meta name="calculator-telemetry" content="'+new URL(api).origin+'"></head>').replace('</body>','<script src="usage.js" defer></script></body>'));
+for(const file of ['html2pdf.bundle.min.js','html2pdf.bundle.min.js.LICENSE.txt','usage.js']){
   await copyFile(new URL(file,import.meta.url),resolve(folder,file));
 }
 await writeFile(resolve(folder,'.nojekyll'),'');

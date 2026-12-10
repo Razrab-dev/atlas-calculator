@@ -1048,12 +1048,13 @@ async function createPagedClientPdf(element,filename,onProgress){
   const options={margin:[12,12,12,12],enableLinks:false,image:{type:'jpeg',quality:.98},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['.panel','.prog','.tile','tr']}};
   let canvas=null,stage='render';
   try{
-    for(const scale of [2,1]){
+    const scales=[2,1,0.75];
+    for(const scale of scales){
       try{
         const common={scale,useCORS:true,backgroundColor:'#ffffff',logging:false,onclone:normalizePdfColors,scrollX:0,scrollY:0};
         let worker=html2pdf().set({...options,html2canvas:common}).from(element).toContainer();
         const container=await worker.get('container'),page=await worker.get('pageSize');
-        const width=page.inner.px.width,height=Math.floor(width*page.inner.ratio),totalHeight=container.scrollHeight;
+        const width=page.inner.px.width,height=Math.floor(width*page.inner.ratio),totalHeight=Math.max(1,container.scrollHeight);
         const count=Math.max(1,Math.ceil(totalHeight/height));
         let pdf;
         for(let index=0;index<count;index++){
@@ -1069,7 +1070,7 @@ async function createPagedClientPdf(element,filename,onProgress){
         }
         stage='save';await pdf.save(filename,{returnPromise:true});return;
       }catch(error){
-        if(scale===2&&stage==='render'&&pdfErrorCode(error)==='pdf_canvas'){
+        if(scale!==scales.at(-1)&&stage==='render'){
           if(canvas)canvas.width=canvas.height=0;canvas=null;
           for(const node of document.querySelectorAll('.html2pdf__overlay,.html2canvas-container'))if(!existing.has(node))node.remove();
           continue;
@@ -1087,9 +1088,10 @@ $('printBtn').addEventListener('click',async()=>{
   if ($('premiseType').value==='flat' && $('on-mort').checked && $('m-result').dataset.valid!=='true') {
     alert('Проверьте параметры ипотеки перед сохранением PDF.');return;
   }
-  const pendingSubsidy=$('on-subs').checked&&$('s-presets').dataset.pricingState==='pending';
-  const pendingLoyalty=$('on-loyalty').checked&&$('loyalty-subsidy').checked&&!$('loyalty-result').hidden&&$('loyalty-payment-status').dataset.pricingState==='pending';
-  if(pendingSubsidy||pendingLoyalty){alert('Дождитесь проверки условий банка перед сохранением PDF.');return;}
+  const subsidyState=$('on-subs').checked&&$('s-presets').dataset.pricingState;
+  const loyaltyState=$('on-loyalty').checked&&$('loyalty-subsidy').checked&&!$('loyalty-result').hidden&&$('loyalty-payment-status').dataset.pricingState;
+  if([subsidyState,loyaltyState].includes('pending')){alert('Дождитесь проверки условий банка перед сохранением PDF.');return;}
+  if([subsidyState,loyaltyState].includes('error')){alert('Повторите проверку условий банка перед сохранением PDF.');return;}
   const button=$('printBtn');
   const originalText=button.textContent;
   const manualOpen=manualSubsidy.open;
@@ -1475,26 +1477,43 @@ function bankPricing(payload) {
   if (bankPricingCache.size>40) bankPricingCache.delete(bankPricingCache.keys().next().value);
   // Debounce each request by key. Only the result for the current inputs is rendered.
   setTimeout(async()=>{
-    const abort=new AbortController();
-    const timeout=setTimeout(()=>abort.abort(),8000);
-    try {
-      const response=await fetch(document.querySelector('meta[name=bank-pricing]').content,{
-        method:'POST',headers:{'Content-Type':'application/json'},body:key,
-        credentials:'omit',signal:abort.signal
-      });
-      if(!response.ok) throw Error('pricing unavailable');
-      bankPricingCache.set(key,{state:'ready',data:await response.json()});
-    } catch {
-      bankPricingCache.set(key,{state:'error'});
-    } finally {
-      clearTimeout(timeout);
+    let code='bank_network';
+    for(let attempt=0;attempt<2;attempt++){
+      const abort=new AbortController();
+      const timeout=setTimeout(()=>abort.abort(),5000);
+      try{
+        const response=await fetch(document.querySelector('meta[name=bank-pricing]').content,{
+          method:'POST',headers:{'Content-Type':'application/json'},body:key,credentials:'omit',signal:abort.signal
+        });
+        if(response.ok){
+          bankPricingCache.set(key,{state:'ready',data:await response.json()});
+          calc();
+          return;
+        }
+        code='bank_response';
+        if(response.status<500&&response.status!==429)break;
+      }catch(error){
+        code=abort.signal.aborted?'bank_timeout':error instanceof SyntaxError?'bank_response':'bank_network';
+      }finally{
+        clearTimeout(timeout);
+      }
     }
+    bankPricingCache.set(key,{state:'error'});
+    document.dispatchEvent(new CustomEvent('calculator:bank-error',{detail:{code,kind:payload.kind}}));
     calc();
   },200);
   return pending;
 }
-function bankStatusText(state) {
-  return state==='pending'?'Проверяем условия банка…':'Не удалось проверить условия банка. Проверьте подключение и обновите страницу.';
+function showBankStatus(element,state) {
+  element.textContent=state==='pending'?'Проверяем условия банка…':'Не удалось проверить условия банка. ';
+  if(state!=='error')return;
+  const retry=document.createElement('button');
+  retry.type='button';retry.className='no-print';retry.textContent='Повторить проверку';
+  retry.addEventListener('click',()=>{
+    for(const [key,value] of bankPricingCache)if(value.state==='error')bankPricingCache.delete(key);
+    calc();
+  });
+  element.append(retry);
 }
 function renderLoyaltyPayment({quote,subsidy,base,client,clean,own,previous}) {
   const panel=$('loyalty-payment-panel');
@@ -1518,7 +1537,7 @@ function renderLoyaltyPayment({quote,subsidy,base,client,clean,own,previous}) {
   const state=bankPricing({kind:'loyalty',...original,index});
   status.dataset.pricingState=state.state;
   if(state.state!=='ready'){
-    status.textContent=bankStatusText(state.state);
+    showBankStatus(status,state.state);
     return;
   }
   if(!state.data.allowed) {
@@ -1684,7 +1703,7 @@ function renderSubsidyPresets(context,base,client,ok,handoff){
     percentHint.textContent=amountHint.textContent='';
     amount.textContent='—';
     if (!state||state.state!=='ready'){
-      output.textContent=!ok?'Проверьте цены.':state?bankStatusText(state.state):'';
+      if(ok&&state)showBankStatus(output,state.state);else output.textContent=ok?'':'Проверьте цены.';
       return;
     }
     const checked=state.data[index];
