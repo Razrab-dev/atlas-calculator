@@ -465,7 +465,7 @@ body.pdf-export #body-installments{padding-inline:8px}
             <div class="field"><label for="tr-term">Срок, лет</label><input id="tr-term" type="number" min="1" max="30" value="30"><span class="note">до 30 лет</span></div>
             <div class="field"><label for="tr-rnv">Дата ввода дома (РНВ)</label><input id="tr-rnv" type="date"><span class="agent-faint no-print" id="tr-rnvnote"></span></div>
             <div class="field" id="tr-accessory-pv-field" hidden><label for="tr-accessory-pv">Первоначальный взнос, %</label><input id="tr-accessory-pv" type="number" min="20.1" max="94.9" step="0.1" value="20.1"></div>
-            <div class="field" id="tr-flat-pv-field"><label for="tr-flat-pv">Первоначальный взнос, %</label><input id="tr-flat-pv" type="number" min="20.1" max="99.9" step="0.1" value="20.1"><span class="note no-print">Скидки при сумме ПВ и первого транша от 35%.</span></div>
+            <div class="field" id="tr-flat-pv-field"><label for="tr-flat-pv">Первоначальный взнос, %</label><input id="tr-flat-pv" type="number" min="20.1" max="99.9" step="0.1" value="20.1"><span class="note no-print">Скидка при ПВ от 20,1% и первом транше от 100 000 ₽.</span></div>
             <div class="field" id="tr-flat-first-field"><label for="tr-first-rub">Первый транш, ₽</label><input id="tr-first-rub" type="number" min="1" step="1" inputmode="numeric"></div>
             <div class="field" id="tr-accessory-first-field" hidden><label for="tr-first-pct">Первый транш, % от цены</label><input id="tr-first-pct" type="number" min="0.1" max="99.9" step="0.1"></div>
           </div>
@@ -649,7 +649,7 @@ const CONFIG = {
   it: {rate:6, limit:9e6},
   stdRate: 17.9,
   minPvPct: 20.1,
-  tranche: {rate:20.1, apartmentFirstRub:100000, t1Pct:5, monthsBeforeRnv:3}
+  tranche: {rate:20.1, apartmentDiscount:{pvPct:20.1,firstRub:100000}, t1Pct:5, monthsBeforeRnv:3}
 };
 
 /* ===== утилиты ===== */
@@ -724,7 +724,7 @@ $('salesPhone').href = 'tel:'+CONFIG.salesPhone.replace(/[^+\d]/g,'');
 $('r-it').value = CONFIG.it.rate;
 $('r-std').value = CONFIG.stdRate;
 $('tr-rate').value = CONFIG.tranche.rate;
-$('tr-first-rub').value = CONFIG.tranche.apartmentFirstRub;
+$('tr-first-rub').value = CONFIG.tranche.apartmentDiscount.firstRub;
 $('tr-first-pct').value = CONFIG.tranche.t1Pct;
 let famRateTouched = false;
 function familyMortgageTerms(project, children, advance, price, disability){
@@ -777,9 +777,12 @@ document.querySelectorAll('.money').forEach(el=>{
 function trancheAdvance(price,percent){
   return Math.ceil(price*(percent*10)/1000);
 }
+function trancheApartmentDiscount(percent,firstRub){
+  const {pvPct,firstRub:minimumFirst}=CONFIG.tranche.apartmentDiscount;
+  return percent>=pvPct && firstRub>=minimumFirst;
+}
 function trancheApartmentPrice(base,client,percent,firstRub){
-  const required=Math.ceil(client*35/100);
-  return trancheAdvance(client,percent)+firstRub>=required ? client : base;
+  return trancheApartmentDiscount(percent,firstRub) ? client : base;
 }
 function renderTranche(project,{base,client,ok,handoff}){
   const type = $('premiseType').value;
@@ -829,10 +832,10 @@ function renderTranche(project,{base,client,ok,handoff}){
   $('tr-p1').textContent=$('tr-p2').textContent='—';
   $('hl-tr').textContent=$('tr-d2').textContent=$('tr-note').textContent='';
   if (!accessory && valid && !handoff) {
-    const discountNote=advance+first<Math.ceil(price*35/100) ? 'Сумма меньше 35%: скидки не применяются, расчёт от цены без скидки.'
-      : $('month').checked ? 'Сумма от 35%: применяется цена со скидкой на сайте. Для «Квартиры месяца» скидка не удваивается.'
-      : 'Сумма от 35%: применяется удвоенная скидка агента, как при 100% оплате и ипотеке без субсидирования.';
-    $('tr-note').textContent='ПВ '+rub(advance)+' + первый транш '+rub(first)+' = '+rub(advance+first)+'. '+discountNote;
+    const discountNote=!trancheApartmentDiscount(percent,first) ? 'Для скидки нужен ПВ от 20,1% и первый транш от 100 000 ₽. Расчёт по цене без скидки.'
+      : $('month').checked ? 'Применена скидка с сайта для «Квартиры месяца».'
+      : 'Применена удвоенная скидка агента.';
+    $('tr-note').textContent=discountNote;
   }
   if (!valid) {
     showError(percent<CONFIG.minPvPct ? minimumAdvanceNote
