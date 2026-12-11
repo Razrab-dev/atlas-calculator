@@ -466,7 +466,8 @@ body.pdf-export #body-installments{padding-inline:8px}
             <div class="field"><label for="tr-rnv">Дата ввода дома (РНВ)</label><input id="tr-rnv" type="date"><span class="agent-faint no-print" id="tr-rnvnote"></span></div>
             <div class="field" id="tr-accessory-pv-field" hidden><label for="tr-accessory-pv">Первоначальный взнос, %</label><input id="tr-accessory-pv" type="number" min="20.1" max="94.9" step="0.1" value="20.1"></div>
             <div class="field" id="tr-flat-pv-field"><label for="tr-flat-pv">Первоначальный взнос, %</label><input id="tr-flat-pv" type="number" min="20.1" max="99.9" step="0.1" value="20.1"><span class="note no-print">Скидки при сумме ПВ и первого транша от 35%.</span></div>
-            <div class="field"><label for="tr-first-pct">Первый транш, % от цены</label><input id="tr-first-pct" type="number" min="0.1" max="99.9" step="0.1"></div>
+            <div class="field" id="tr-flat-first-field"><label for="tr-first-rub">Первый транш, ₽</label><input id="tr-first-rub" type="number" min="1" step="1" inputmode="numeric"></div>
+            <div class="field" id="tr-accessory-first-field" hidden><label for="tr-first-pct">Первый транш, % от цены</label><input id="tr-first-pct" type="number" min="0.1" max="99.9" step="0.1"></div>
           </div>
           <div id="tr-err" class="err" hidden></div>
           <div class="tiles" id="tr-tiles">
@@ -648,7 +649,7 @@ const CONFIG = {
   it: {rate:6, limit:9e6},
   stdRate: 17.9,
   minPvPct: 20.1,
-  tranche: {rate:20.1, t1Pct:5, monthsBeforeRnv:3}
+  tranche: {rate:20.1, apartmentFirstRub:100000, t1Pct:5, monthsBeforeRnv:3}
 };
 
 /* ===== утилиты ===== */
@@ -723,6 +724,7 @@ $('salesPhone').href = 'tel:'+CONFIG.salesPhone.replace(/[^+\d]/g,'');
 $('r-it').value = CONFIG.it.rate;
 $('r-std').value = CONFIG.stdRate;
 $('tr-rate').value = CONFIG.tranche.rate;
+$('tr-first-rub').value = CONFIG.tranche.apartmentFirstRub;
 $('tr-first-pct').value = CONFIG.tranche.t1Pct;
 let famRateTouched = false;
 function familyMortgageTerms(project, children, advance, price, disability){
@@ -772,8 +774,12 @@ document.querySelectorAll('.money').forEach(el=>{
 });
 
 /* ===== расчёт ===== */
-function trancheApartmentPrice(base,client,percent,firstPercent){
-  return percent+firstPercent>=35?client:base;
+function trancheAdvance(price,percent){
+  return Math.ceil(price*(percent*10)/1000);
+}
+function trancheApartmentPrice(base,client,percent,firstRub){
+  const required=Math.ceil(client*35/100);
+  return trancheAdvance(client,percent)+firstRub>=required ? client : base;
 }
 function renderTranche(project,{base,client,ok,handoff}){
   const type = $('premiseType').value;
@@ -784,6 +790,8 @@ function renderTranche(project,{base,client,ok,handoff}){
   checkbox.disabled = unavailable;
   article.classList.toggle('disabled',unavailable);
   $('tr-accessory-pv-field').hidden = !accessory;
+  $('tr-flat-first-field').hidden = accessory;
+  $('tr-accessory-first-field').hidden = !accessory;
   $('tr-flat-pv-field').hidden = accessory || Boolean(handoff && !handoff.subsidy);
   if (unavailable) {
     checkbox.checked=false;
@@ -803,14 +811,14 @@ function renderTranche(project,{base,client,ok,handoff}){
   const percent = accessory ? $('tr-accessory-pv').valueAsNumber : handoff && !handoff.subsidy ? CONFIG.minPvPct : $('tr-flat-pv').valueAsNumber;
   const sourcePrice = accessory ? num($('otherBase').value) : base;
   const firstPct = $('tr-first-pct').valueAsNumber;
-  const upfrontPercent = percent+firstPct;
-  const price = accessory ? percent>=40 ? Math.round(sourcePrice*.95) : sourcePrice : trancheApartmentPrice(base,client,percent,firstPct);
-  const advance = handoff && !handoff.subsidy ? handoff.advance : Math.ceil(price*(percent*10)/1000);
+  const firstRub = $('tr-first-rub').valueAsNumber;
+  const price = accessory ? (percent>=40 ? Math.round(sourcePrice*.95) : sourcePrice) : trancheApartmentPrice(base,client,percent,firstRub);
+  const advance = handoff && !handoff.subsidy ? handoff.advance : trancheAdvance(price,percent);
   const loan = price-advance;
-  const first = Math.round(price*firstPct/100);
+  const first = accessory ? Math.round(price*firstPct/100) : firstRub;
   const second = loan-first;
   const valid = Number.isSafeInteger(price) && price>0 && (accessory || ok)
-    && percent>=CONFIG.minPvPct && percent<(accessory?95:100) && firstPct>0 && first>0 && second>0;
+    && percent>=CONFIG.minPvPct && percent<(accessory?95:100) && Number.isSafeInteger(first) && first>0 && second>0;
   const error = $('tr-err');
   const showError = message=>{ error.hidden=!message; error.textContent=message; };
   $('tr-pv-title').textContent = handoff && !handoff.subsidy ? 'Полный взнос по программе лояльности'
@@ -821,10 +829,10 @@ function renderTranche(project,{base,client,ok,handoff}){
   $('tr-p1').textContent=$('tr-p2').textContent='—';
   $('hl-tr').textContent=$('tr-d2').textContent=$('tr-note').textContent='';
   if (!accessory && valid && !handoff) {
-    const discountNote=upfrontPercent<35 ? 'Сумма меньше 35%: скидки не применяются, расчёт от цены без скидки.'
+    const discountNote=advance+first<Math.ceil(price*35/100) ? 'Сумма меньше 35%: скидки не применяются, расчёт от цены без скидки.'
       : $('month').checked ? 'Сумма от 35%: применяется цена со скидкой на сайте. Для «Квартиры месяца» скидка не удваивается.'
       : 'Сумма от 35%: применяется удвоенная скидка агента, как при 100% оплате и ипотеке без субсидирования.';
-    $('tr-note').textContent='ПВ '+pct(percent)+' + первый транш '+pct(firstPct)+' = '+pct(upfrontPercent)+'. '+discountNote;
+    $('tr-note').textContent='ПВ '+rub(advance)+' + первый транш '+rub(first)+' = '+rub(advance+first)+'. '+discountNote;
   }
   if (!valid) {
     showError(percent<CONFIG.minPvPct ? minimumAdvanceNote
@@ -972,7 +980,7 @@ function calc(){
   if (typeof renderPurchasePrograms === 'function') renderPurchasePrograms({base,client,ok,site,handoff});
 }
 
-['month','m-pv','m-pvu','m-term','r-std','r-fam','r-it','s-pv','s-pvu','s-term','s-mrate','s-mkv','tr-rate','tr-term','tr-accessory-pv','tr-flat-pv','tr-first-pct'].forEach(id=>{
+['month','m-pv','m-pvu','m-term','r-std','r-fam','r-it','s-pv','s-pvu','s-term','s-mrate','s-mkv','tr-rate','tr-term','tr-accessory-pv','tr-flat-pv','tr-first-rub','tr-first-pct'].forEach(id=>{
   $(id).addEventListener('input',calc); $(id).addEventListener('change',calc);
 });
 $('tr-rnv').addEventListener('input',()=>{ $('tr-rnv').dataset.touched='1'; calc(); });
